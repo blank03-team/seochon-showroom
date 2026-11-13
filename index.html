@@ -110,6 +110,11 @@ a.link{color:var(--accent);font-weight:500}
 .sale li .rt{font-size:11px;color:var(--warn);margin-left:6px;display:inline-block}
 .sale li label{display:flex;gap:6px;align-items:flex-start;min-width:0}
 .sale li input[type=checkbox]{width:auto;margin-top:3px}
+.ptwrap{border-top:1px dashed var(--line);padding-top:10px}
+.sale .pt{font-size:12px;margin-top:4px;color:var(--accent)}
+.sale .pt.fail{color:var(--warn);font-weight:700}
+.sale .pt.done{color:var(--ok)}
+.sale .pt.off{color:var(--mute)}
 .gate{position:fixed;inset:0;background:var(--bg);z-index:20;display:flex;align-items:center;justify-content:center;padding:16px}
 .gate-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;width:100%;max-width:360px}
 @media (prefers-reduced-motion: reduce){ .toast{transition:none} }
@@ -152,6 +157,13 @@ a.link{color:var(--accent);font-weight:500}
         </div>
         <div class="full" id="postcodeBox" hidden style="border:1px solid var(--line);border-radius:8px;overflow:hidden;height:440px;max-width:100%"></div>
         <label class="f full">메모 (선택) <input id="cMemo" autocomplete="off" placeholder="부재 시 문 앞, 직원명 등"></label>
+        <div class="full ptwrap">
+          <label class="row" style="gap:6px"><input type="checkbox" id="ptWant" style="width:auto"> <b>자사몰 적립 원함</b> <span class="hint">기본은 적립 안 함 · 손님이 원할 때만</span></label>
+          <div id="ptBox" hidden>
+            <div id="ptMembers" class="chips"></div>
+            <div id="ptNote" class="hint" style="margin-top:4px"></div>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -334,6 +346,47 @@ $('#cAddr').addEventListener('input', (e) => {
   if (m && m[2]) { e.target.value = m[2].trim(); if (!$('#cZip').value) $('#cZip').value = m[1]; }
 });
 ['cName','cPhone','cZip','cAddr','cAddr2','cMemo'].forEach((id) => $('#' + id).addEventListener('input', saveDraft));
+
+/* ---------- 자사몰 적립 (재윤 11/13) ---------- */
+// 기본은 적립 안 함. 체크하면 전화번호로 미리 받아 둔 자사몰 회원 목록에서 아이디를 바로 찾아 보여준다.
+// 실제 적립은 반품 기간(판매 당일 제외 7일)이 끝난 다음 날 자동.
+const pt = { want: false, phone: '', members: null, memberId: null, syncedTo: null, busy: false };
+const fmtMD = (ymd) => String(ymd || '').slice(5).replace('-', '/');
+const dueOf = (saleDate) => { const d = new Date(saleDate + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 8); return d.toISOString().slice(0, 10); };
+function memberChips(ms, chosen) {
+  return ms.map((m) => `<button type="button" class="chip" data-mid="${esc(m.memberId)}" aria-pressed="${m.memberId === chosen}">${esc(m.memberId)}<small>${esc(m.nameMask)}${m.lastOrder ? ' · 최근 주문 ' + esc(m.lastOrder) : ''}</small></button>`).join('');
+}
+function renderPt() {
+  $('#ptBox').hidden = !pt.want;
+  if (!pt.want) return;
+  const note = $('#ptNote');
+  if (digits($('#cPhone').value).length < 10) { $('#ptMembers').innerHTML = ''; note.textContent = '손님 전화번호를 넣으면 자사몰 아이디를 찾습니다.'; return; }
+  if (pt.busy || !pt.members) { $('#ptMembers').innerHTML = ''; note.textContent = '자사몰 아이디 찾는 중…'; return; }
+  $('#ptMembers').innerHTML = memberChips(pt.members, pt.memberId);
+  const when = pt.syncedTo ? `(회원 목록 ${fmtMD(pt.syncedTo)} 기준)` : '';
+  if (!pt.members.length) note.textContent = `이 번호의 자사몰 회원이 목록에 없습니다 ${when}. 그대로 저장하면 적립일에 이 번호로 다시 찾습니다. 가입 전이면 자사몰 가입을 안내하세요.`;
+  else if (!pt.memberId) note.textContent = `이 번호의 아이디가 ${pt.members.length}개입니다. 손님께 확인하고 골라 주세요.`;
+  else note.textContent = `${pt.memberId} 에 적립합니다. 손님께 아이디가 맞는지 확인하세요. 적립은 반품 기간이 끝난 다음 날(${fmtMD(dueOf(todayStr()))}) 자동.`;
+}
+let ptT;
+async function lookupPt() {
+  const ph = digits($('#cPhone').value);
+  if (!pt.want || ph.length < 10) { pt.members = null; pt.memberId = null; pt.phone = ''; renderPt(); return; }
+  if (ph === pt.phone && pt.members) { renderPt(); return; }
+  pt.phone = ph; pt.members = null; pt.memberId = null; pt.busy = true; renderPt();
+  try {
+    if (store.mode !== 'api') throw new Error('서버에 연결되지 않았습니다');
+    const j = await api('member_lookup', { phone: ph });
+    if (pt.phone !== ph) return;   // 그 사이 번호가 바뀜
+    pt.members = j.members || []; pt.syncedTo = j.syncedTo;
+    if (pt.members.length === 1) pt.memberId = pt.members[0].memberId;
+  } catch (e) { pt.members = []; toast('아이디 찾기 실패: ' + e.message); }
+  pt.busy = false; renderPt();
+}
+$('#ptWant').onchange = (e) => { pt.want = e.target.checked; lookupPt(); };
+$('#cPhone').addEventListener('input', () => { clearTimeout(ptT); ptT = setTimeout(lookupPt, 300); });
+$('#ptMembers').addEventListener('click', (e) => { const b = e.target.closest('[data-mid]'); if (b) { pt.memberId = b.dataset.mid; renderPt(); } });
+function resetPt() { pt.want = false; pt.members = null; pt.memberId = null; pt.phone = ''; $('#ptWant').checked = false; renderPt(); }
 $('#zipBtn').onclick = () => {
   const box = $('#postcodeBox');
   if (!box.hidden) { box.hidden = true; return; }
@@ -487,14 +540,20 @@ $('#saveSale').onclick = async () => {
   const miss = [!c.name && '이름', !pickup && !c.phone && '전화', !pickup && !c.addr && '주소'].filter(Boolean);
   if (miss.length) { toast(miss.join('·') + ' 칸을 채워 주세요'); return; }
   if (c.zip && !/^\d{5}$/.test(c.zip)) { toast('우편번호는 숫자 5자리입니다'); return; }
-  const sale = { id: uid(), createdAt: new Date().toISOString(), fulfillment: mode, customer: c, memo: $('#cMemo').value.trim(), lines: lines.map((l) => Object.assign({}, l)) };
+  if (pt.want) {
+    if (digits(c.phone).length < 10) { toast('자사몰 적립은 손님 전화번호가 필요합니다'); $('#cPhone').focus(); return; }
+    if (pt.busy) { toast('자사몰 아이디를 찾는 중입니다. 잠시 뒤 다시 저장하세요'); return; }
+    if (pt.members && pt.members.length > 1 && !pt.memberId) { toast('적립할 자사몰 아이디를 골라 주세요'); $('#ptBox').scrollIntoView({ block: 'center' }); return; }
+  }
+  const sale = { id: uid(), createdAt: new Date().toISOString(), fulfillment: mode, customer: c, memo: $('#cMemo').value.trim(), lines: lines.map((l) => Object.assign({}, l)), ...(pt.want ? { points: { want: true, memberId: pt.memberId } } : {}) };
+  const ptMsg = pt.want ? ` · 자사몰 적립 ${fmtMD(dueOf(todayStr()))} 예정` : '';
   $('#saveSale').disabled = true;
   try { await persistSale(sale); }
   catch (e) { $('#saveSale').disabled = false; toast('저장 실패: ' + e.message); return; }
   const n = sale.lines.length;
   lines = []; ['cName','cPhone','cZip','cAddr','cAddr2','cMemo'].forEach((id) => $('#' + id).value = '');
-  clearPick(); setMode('');
-  toast(pickup ? `${c.name} 님 현장 수령 ${n}줄 저장 (이지어드민에 안 올림)` : `${c.name} 님 배송 ${n}줄 저장 → 관리자가 이지어드민에 올립니다`);
+  clearPick(); setMode(''); resetPt();
+  toast((pickup ? `${c.name} 님 현장 수령 ${n}줄 저장 (이지어드민에 안 올림)` : `${c.name} 님 배송 ${n}줄 저장 → 관리자가 이지어드민에 올립니다`) + ptMsg);
 };
 
 /* ---------- 목록 ---------- */
@@ -521,6 +580,22 @@ function retTag(l) {
   const d = String(r.at || '').slice(5, 10).replace('-', '/');
   return `<span class="rt">반품 ${d}${r.ez ? (r.ezDone ? ' · 이지어드민 처리 완료' : ' · 이지어드민 반품 처리 필요(관리자)') : ''}</span>`;
 }
+let ptPick = null;   // {id, members} — 목록에서 '적립 추가' 때 아이디가 여러 개면 고르는 중
+function ptLine(s) {
+  const p = s.points;
+  if (ptPick && ptPick.id === s.id) return `<div class="pt">적립할 아이디를 고르세요: <span class="chips" style="display:inline-flex">${memberChips(ptPick.members, null)}</span></div>`;
+  if (!p) return '';
+  const who = p.memberId ? `${esc(p.memberId)}${p.nameMask ? ' (' + esc(p.nameMask) + ')' : ''}` : '아이디 미확인 — 적립일에 전화번호로 다시 찾음';
+  if (p.status === 'issued') return `<div class="pt done">자사몰 적립 완료 ${won(p.amount)} · ${who}</div>`;
+  if (p.status === 'skip') return `<div class="pt off">자사몰 적립 안 함 (${esc(p.msg || '')})</div>`;
+  if (p.status === 'sending') return `<div class="pt">자사몰 적립 보내는 중 · ${who}</div>`;
+  if (p.status === 'fail') return `<div class="pt fail">자사몰 적립 확인 필요: ${esc(p.msg || '')}</div>`;
+  return `<div class="pt">자사몰 적립 ${fmtMD(p.due)} 예정 · ${who}</div>`;
+}
+async function setPoints(id, want, memberId) {
+  await api('points_set', { id, want: !!want, memberId: memberId || null });
+  ptPick = null; await refresh($('#showDone').checked);
+}
 function renderList() {
   const open = store.sales.filter((s) => !DONE.includes(s.status));
   $('#openCount').textContent = open.length ? `(${open.length})` : '';
@@ -539,8 +614,14 @@ function renderList() {
     if (sel) acts = `<button class="btn small primary" data-act="retgo">고른 상품 반품</button><button class="btn small" data-act="retcancel">취소</button><span class="hint">반품할 상품에 체크하세요</span>`;
     else if (s.status === 'queued') acts = `<span class="hint">로봇이 이지어드민에 올리는 중… (끝나면 반품할 수 있어요)</span>`;
     else acts = (anyLive ? `<button class="btn small" data-act="ret">반품</button>` : '') + (undoable ? `<button class="btn small" data-act="undo">반품 되돌리기</button>` : '') + (deletable ? `<button class="btn small" data-act="del">삭제</button>` : '');
+    if (!sel && s.status !== 'queued' && store.mode === 'api') {
+      const ps = s.points && s.points.status;
+      if (!s.points && anyLive && digits(s.customer.phone).length >= 10) acts += `<button class="btn small" data-act="ptadd">자사몰 적립 추가</button>`;
+      else if (ps === 'wait' || ps === 'fail') acts += `<button class="btn small" data-act="ptoff">적립 취소</button>`;
+    }
     html += `<div class="sale" data-id="${s.id}"><div class="hd"><div><span class="badge${pickup ? ' pickup' : ''}">${pickup ? '현장 수령' : '배송'}</span> <b>${esc(s.customer.name)}</b> <span class="hint">${esc(ph)}</span> <span class="status ${s.status}">${STATUS[s.status] || s.status}</span></div><div class="money"><b>${won(sum)}</b>${sum !== full ? ` <span class="hint">(반품 뒤 · 원래 ${won(full)})</span>` : ''}</div></div>
       ${pickup ? '' : `<div class="addr">[${esc(s.customer.zip || '우편번호 없음')}] ${esc(String(s.customer.addr || '').split(' ').slice(0, 2).join(' '))} … (주소는 관리자 페이지에서)</div>`}${s.memo ? `<div class="addr">${esc(s.memo)}</div>` : ''}${s.result && !pickup ? `<div class="addr" style="color:${s.status === 'failed' ? 'var(--warn)' : 'var(--ok)'}">${esc(s.result)}</div>` : ''}
+      ${ptLine(s)}
       <ul>${s.lines.map((l, i) => { const t = `${esc(l.name)} (${esc(l.color)}) ${esc(sizeLabel(l.size))} × ${l.qty}${l.orderNo ? `<code>${l.orderNo}</code>` : ''}`; return `<li class="${l.returned ? 'ret' : ''}"><span>${sel && live(l) ? `<label><input type="checkbox" data-i="${i}"> <span>${t}</span></label>` : `<span class="lt">${t}</span>`}${retTag(l)}</span><span class="money">${won(l.amount)}</span></li>`; }).join('')}</ul>
       <div class="acts">${acts}</div></div>`;
   });
@@ -548,9 +629,22 @@ function renderList() {
 }
 const confirmTap = (b, label) => { if (b.dataset.armed) return true; const t = b.textContent; b.dataset.armed = '1'; b.textContent = label; setTimeout(() => { b.textContent = t; delete b.dataset.armed; }, 3000); return false; };
 $('#salesList').addEventListener('click', async (e) => {
+  const mb = e.target.closest('[data-mid]');
+  if (mb && ptPick) { try { await setPoints(ptPick.id, true, mb.dataset.mid); toast('자사몰 적립을 추가했습니다'); } catch (err) { toast('실패: ' + err.message); } return; }
   const b = e.target.closest('[data-act]'); if (!b) return;
   const id = b.closest('.sale').dataset.id; const s = store.sales.find((x) => x.id === id); if (!s) return;
   const act = b.dataset.act;
+  if (act === 'ptadd' || act === 'ptoff') {
+    try {
+      if (act === 'ptoff') { if (!confirmTap(b, '정말 적립 취소')) return; await setPoints(id, false); toast('자사몰 적립을 취소했습니다'); return; }
+      const j = await api('member_lookup', { phone: s.customer.phone });
+      const ms = j.members || [];
+      if (ms.length > 1) { ptPick = { id, members: ms }; renderList(); return; }
+      await setPoints(id, true, ms[0] ? ms[0].memberId : null);
+      toast(ms[0] ? `${ms[0].memberId} 에 적립 예정으로 추가했습니다` : '목록에 없는 번호라 적립일에 번호로 다시 찾습니다');
+    } catch (err) { toast('실패: ' + err.message); }
+    return;
+  }
   if (act === 'ret') { returning = id; renderList(); return; }
   if (act === 'retcancel') { returning = null; renderList(); return; }
   try {
