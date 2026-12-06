@@ -148,7 +148,7 @@ a.link{color:var(--accent);font-weight:500}
         <label class="f">이름 <input id="cName" autocomplete="off" placeholder="홍길동"></label>
         <label class="f">전화 <input id="cPhone" inputmode="tel" autocomplete="off" placeholder="010-0000-0000"></label>
         <label class="f ship">우편번호 <input id="cZip" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="12345"></label>
-        <div class="f hint" style="align-self:end;padding-bottom:10px">판매일: <b id="todayLabel"></b> (자동)</div>
+        <label class="f">판매일 <input id="saleDate" type="date" aria-describedby="saleDateHint"><span class="hint" id="saleDateHint">기본은 오늘 · 지난 판매면 날짜를 바꿔 주세요</span></label>
         <label class="f full ship">주소 <input id="cAddr" autocomplete="off" placeholder="서울시 종로구 필운대로2길 22"></label>
         <label class="f full ship">상세주소 (아파트는 동·호, 주택은 층) <input id="cAddr2" autocomplete="off" placeholder="102동 1503호 / 2층"></label>
         <div class="full row ship">
@@ -252,8 +252,26 @@ const LS_PIN = 'showroom.pin';   // 기기에 남기는 건 비밀번호·탭·�
 const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-const setToday = (d) => { $('#todayLabel').textContent = d; };
-setToday(todayStr());
+// 판매일(재윤 12/06): 기본은 오늘, 지난 날짜도 고를 수 있다(미래는 안 됨). 저장하면 다시 오늘로.
+const saleDay = { today: todayStr(), picked: false, ready: false };
+function renderSaleDate() {
+  const el = $('#saleDate');
+  el.max = saleDay.today;
+  if (!saleDay.picked || !el.value) el.value = saleDay.today;
+  const past = el.value !== saleDay.today;
+  el.style.borderColor = past ? '#d97706' : '';
+  $('#saleDateHint').textContent = past ? `오늘이 아닌 ${el.value.slice(5).replace('-', '/')} 판매로 저장됩니다` : '기본은 오늘 · 지난 판매면 날짜를 바꿔 주세요';
+  if (saleDay.ready) renderPt();
+}
+const setToday = (d) => { saleDay.today = d; renderSaleDate(); };
+const resetSaleDate = () => { saleDay.picked = false; renderSaleDate(); };
+const curSaleDate = () => $('#saleDate').value || saleDay.today;
+$('#saleDate').addEventListener('change', () => {
+  const v = $('#saleDate').value;
+  if (v && v > saleDay.today) { toast('미래 날짜는 고를 수 없습니다'); saleDay.picked = false; }
+  else saleDay.picked = !!v && v !== saleDay.today;
+  renderSaleDate();
+});
 
 async function api(action, extra) {
   const r = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ pin: store.pin, action }, extra || {})) });
@@ -290,9 +308,9 @@ async function initStore() {
   catch (e) { if (e.code === 'pin') { store.pin = ''; lsSet(LS_PIN, ''); openGate('비밀번호가 바뀐 것 같습니다. 다시 넣어 주세요.'); return; } }
   await refresh($('#showDone').checked);
 }
-async function persistSale(sale) {   // 새 판매만. 판매일·상태는 서버가 정한다.
+async function persistSale(sale) {   // 새 판매만. 판매일은 페이지에서 고른 날(기본 오늘), 상태는 서버가 정한다.
   if (store.mode === 'api') { const j = await api('save', { sale }); await refresh($('#showDone').checked); return j; }
-  Object.assign(sale, { saleDate: todayStr(), status: sale.fulfillment === 'pickup' ? 'picked' : 'open' });
+  Object.assign(sale, { saleDate: sale.saleDate || todayStr(), status: sale.fulfillment === 'pickup' ? 'picked' : 'open' });
   store.sales.unshift(sale); renderList();   // 메모리만 — 기기에 남기지 않는다
   return { saleDate: sale.saleDate };
 }
@@ -366,7 +384,7 @@ function renderPt() {
   const when = pt.syncedTo ? `(회원 목록 ${fmtMD(pt.syncedTo)} 기준)` : '';
   if (!pt.members.length) note.textContent = `이 번호의 자사몰 회원이 목록에 없습니다 ${when}. 그대로 저장하면 적립일에 이 번호로 다시 찾습니다. 가입 전이면 자사몰 가입을 안내하세요.`;
   else if (!pt.memberId) note.textContent = `이 번호의 아이디가 ${pt.members.length}개입니다. 손님께 확인하고 골라 주세요.`;
-  else note.textContent = `${pt.memberId} 에 적립합니다. 손님께 아이디가 맞는지 확인하세요. 적립은 반품 기간이 끝난 다음 날(${fmtMD(dueOf(todayStr()))}) 자동.`;
+  else note.textContent = `${pt.memberId} 에 적립합니다. 손님께 아이디가 맞는지 확인하세요. 적립은 반품 기간이 끝난 다음 날(${fmtMD(dueOf(curSaleDate()))}) 자동.`;
 }
 let ptT;
 async function lookupPt() {
@@ -546,14 +564,18 @@ $('#saveSale').onclick = async () => {
     if (pt.members && pt.members.length > 1 && !pt.memberId) { toast('적립할 자사몰 아이디를 골라 주세요'); $('#ptBox').scrollIntoView({ block: 'center' }); return; }
   }
   const sale = { id: uid(), createdAt: new Date().toISOString(), fulfillment: mode, customer: c, memo: $('#cMemo').value.trim(), lines: lines.map((l) => Object.assign({}, l)), ...(pt.want ? { points: { want: true, memberId: pt.memberId } } : {}) };
-  const ptMsg = pt.want ? ` · 자사몰 적립 ${fmtMD(dueOf(todayStr()))} 예정` : '';
+  const saleDate = curSaleDate();
+  if (saleDate > saleDay.today) { toast('판매일이 미래입니다. 다시 골라 주세요'); return; }
+  sale.saleDate = saleDate;
+  const ptMsg = pt.want ? ` · 자사몰 적립 ${fmtMD(dueOf(saleDate))} 예정` : '';
   $('#saveSale').disabled = true;
   try { await persistSale(sale); }
   catch (e) { $('#saveSale').disabled = false; toast('저장 실패: ' + e.message); return; }
   const n = sale.lines.length;
+  const dayMsg = sale.saleDate !== saleDay.today ? ` · 판매일 ${sale.saleDate}` : '';
   lines = []; ['cName','cPhone','cZip','cAddr','cAddr2','cMemo'].forEach((id) => $('#' + id).value = '');
-  clearPick(); setMode(''); resetPt();
-  toast((pickup ? `${c.name} 님 현장 수령 ${n}줄 저장 (이지어드민에 안 올림)` : `${c.name} 님 배송 ${n}줄 저장 → 관리자가 이지어드민에 올립니다`) + ptMsg);
+  clearPick(); setMode(''); resetPt(); resetSaleDate();
+  toast((pickup ? `${c.name} 님 현장 수령 ${n}줄 저장 (이지어드민에 안 올림)` : `${c.name} 님 배송 ${n}줄 저장 → 관리자가 이지어드민에 올립니다`) + dayMsg + ptMsg);
 };
 
 /* ---------- 목록 ---------- */
@@ -667,6 +689,7 @@ $('#salesList').addEventListener('click', async (e) => {
 
 /* ---------- 시작 ---------- */
 try { if (localStorage.getItem('showroom.tab') === 'list') showTab('list'); } catch (e) {}
+saleDay.ready = true; renderSaleDate();
 initStore();
 })();
 </script>
