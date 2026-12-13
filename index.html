@@ -709,7 +709,7 @@ function renderList() {
   if (!list.length) { box.innerHTML = `<div class="empty">${$('#listQ').value ? '찾는 판매가 없습니다. "일주일보다 지난 판매도 보기"를 켜고 다시 찾아보세요.' : '아직 저장된 판매가 없습니다. 판매 입력 탭에서 손님과 상품을 넣고 저장하세요.'}</div>`; return; }
   let html = '', last = '';
   list.forEach((s) => {
-    if (s.saleDate !== last) { last = s.saleDate; const n = list.filter((x) => x.saleDate === s.saleDate).length; html += `<div class="datehd"><span>${s.saleDate}</span><span class="hint">${n}건</span></div>`; }
+    if (s.saleDate !== last) { last = s.saleDate; const day = list.filter((x) => x.saleDate === s.saleDate), dayAmt = day.reduce((a, x) => a + x.lines.filter(live).reduce((b, l) => b + l.amount, 0), 0); html += `<div class="datehd"><span>${s.saleDate}</span><span class="hint">${day.length}건 · 결제 합계 <b class="money">${won(dayAmt)}</b></span></div>`; }
     const pickup = s.fulfillment === 'pickup';
     const ph = String(s.customer.phone || '');   // 목록에서도 이름·전화·주소 전부 보임(재윤 12/13)
     const sum = s.lines.filter(live).reduce((a, l) => a + l.amount, 0), full = s.lines.reduce((a, l) => a + l.amount, 0);
