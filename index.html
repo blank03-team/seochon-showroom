@@ -431,22 +431,25 @@ $('#ptWant').onchange = (e) => { pt.want = e.target.checked; lookupPt(); };
 $('#cPhone').addEventListener('input', () => { clearTimeout(ptT); ptT = setTimeout(lookupPt, 300); });
 $('#ptMembers').addEventListener('click', (e) => { const b = e.target.closest('[data-mid]'); if (b) { pt.memberId = b.dataset.mid; renderPt(); } });
 function resetPt() { pt.want = false; pt.members = null; pt.memberId = null; pt.phone = ''; $('#ptWant').checked = false; renderPt(); }
-$('#zipBtn').onclick = () => {
-  const box = $('#postcodeBox');
+// 카카오 우편번호 검색을 box 안에 띄운다. 고르면 done(우편번호, 주소). 판매 입력·목록 수정 둘 다 쓴다(재윤 12/13).
+function openPostcode(box, done) {
   if (!box.hidden) { box.hidden = true; return; }
   if (typeof daum === 'undefined' || !daum.Postcode) { toast('우편번호 검색을 불러오지 못했습니다. 인터넷 연결을 확인하세요.'); return; }
   box.hidden = false; box.innerHTML = '';
   new daum.Postcode({
     oncomplete: (d) => {
       const addr = d.roadAddress || d.jibunAddress || d.address;
-      $('#cZip').value = d.zonecode || ''; $('#cAddr').value = addr + (d.buildingName ? ' (' + d.buildingName + ')' : '');
-      $('#cAddr2').value = '';   // 상세주소는 새로 적는다 — 아파트면 동·호, 주택이면 층
-      box.hidden = true; saveDraft(); $('#cAddr2').focus();
+      box.hidden = true; done(d.zonecode || '', addr + (d.buildingName ? ' (' + d.buildingName + ')' : ''));
     },
     width: '100%', height: '100%'
   }).embed(box);
   box.scrollIntoView({ block: 'nearest' });
-};
+}
+$('#zipBtn').onclick = () => openPostcode($('#postcodeBox'), (zip, addr) => {
+  $('#cZip').value = zip; $('#cAddr').value = addr;
+  $('#cAddr2').value = '';   // 상세주소는 새로 적는다 — 아파트면 동·호, 주택이면 층
+  saveDraft(); $('#cAddr2').focus();
+});
 
 /* ---------- 이지어드민 재고 (경고만) ---------- */
 // 상품을 고르면 그 상품의 컬러·사이즈별 이지어드민 재고를 받아 사이즈 칸에 보여준다. 0 이하이면 경고 — 저장은 막지 않는다(재윤 10/20).
@@ -680,7 +683,7 @@ function editForm(s) {
   const c = s.customer, pickup = s.fulfillment === 'pickup';
   const f = (k, label, v, extra = '') => `<label${extra}>${label}<input data-f="${k}" value="${esc(v || '')}" autocomplete="off"${k === 'phone' ? ' inputmode="tel"' : k === 'zip' ? ' inputmode="numeric" maxlength="5"' : ''}></label>`;
   return `<div class="edit">${f('name', '이름 *', c.name)}${f('phone', pickup ? '전화' : '전화 *', c.phone)}`
-    + (pickup ? '' : `${f('zip', '우편번호', c.zip)}<span></span>${f('addr', '주소 *', c.addr, ' class="full"')}${f('addr2', '상세주소', c.addr2, ' class="full"')}`)
+    + (pickup ? '' : `${f('zip', '우편번호', c.zip)}<button class="btn small" type="button" data-act="editzip" style="align-self:end">주소 검색 (우편번호)</button><div class="full pcbox" hidden style="border:1px solid var(--line);border-radius:8px;overflow:hidden;height:440px;max-width:100%"></div>${f('addr', '주소 *', c.addr, ' class="full"')}${f('addr2', '상세주소', c.addr2, ' class="full"')}`)
     + `${f('memo', '메모', s.memo, ' class="full"')}</div>`;
 }
 function renderList() {
@@ -735,6 +738,14 @@ $('#salesList').addEventListener('click', async (e) => {
     return;
   }
   if (act === 'edit') { editing = id; returning = null; renderList(); const i = $(`.sale[data-id="${id}"] [data-f=name]`); if (i) i.focus(); return; }
+  if (act === 'editzip') {
+    const box = b.closest('.sale');
+    openPostcode(box.querySelector('.pcbox'), (zip, addr) => {
+      box.querySelector('[data-f=zip]').value = zip; box.querySelector('[data-f=addr]').value = addr;
+      const a2 = box.querySelector('[data-f=addr2]'); a2.value = ''; a2.focus();   // 상세주소는 새로 적는다
+    });
+    return;
+  }
   if (act === 'editcancel') { editing = null; renderList(); return; }
   if (act === 'editgo') {
     const box = b.closest('.sale'), v = (k) => { const i = box.querySelector(`[data-f=${k}]`); return i ? i.value.trim() : ''; };
