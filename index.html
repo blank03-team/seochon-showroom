@@ -48,6 +48,11 @@ input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid v
 .btn:disabled{opacity:.45;cursor:default}
 a.link{color:var(--accent);font-weight:500}
 .hint{font-size:12px;color:var(--mute)}
+.req{font-size:11px;color:var(--warn);font-weight:600}
+.totals{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.totals div{display:flex;justify-content:space-between;padding:2px 0;font-size:14px}
+.totals .minus{color:var(--warn)}
+.totals .pay{border-top:1px solid var(--line);margin-top:4px;padding-top:6px;font-weight:700;font-size:16px}
 .results{display:flex;flex-direction:column;gap:4px;max-height:280px;overflow:auto;margin-top:8px}
 .results button{text-align:left;font:inherit;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);display:flex;justify-content:space-between;gap:8px}
 .results button .tag{color:var(--mute);font-size:12px;white-space:nowrap}
@@ -145,8 +150,8 @@ a.link{color:var(--accent);font-weight:500}
     <section class="card">
       <h2>손님</h2>
       <div class="grid">
-        <label class="f">이름 <input id="cName" autocomplete="off" placeholder="홍길동"></label>
-        <label class="f">전화 <input id="cPhone" inputmode="tel" autocomplete="off" placeholder="010-0000-0000"></label>
+        <label class="f">이름 <b class="req">필수</b> <input id="cName" autocomplete="off" placeholder="홍길동"></label>
+        <label class="f">전화 <b class="req">필수</b> <input id="cPhone" inputmode="tel" autocomplete="off" placeholder="010-0000-0000"></label>
         <label class="f ship">우편번호 <input id="cZip" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="12345"></label>
         <label class="f">판매일 <input id="saleDate" type="date" aria-describedby="saleDateHint"><span class="hint" id="saleDateHint">기본은 오늘 · 지난 판매면 날짜를 바꿔 주세요</span></label>
         <label class="f full ship">주소 <input id="cAddr" autocomplete="off" placeholder="서울시 종로구 필운대로2길 22"></label>
@@ -205,7 +210,7 @@ a.link{color:var(--accent);font-weight:500}
           <input id="offAmt" inputmode="numeric" placeholder="예: 5000" aria-label="금액 할인 (전체에서 뺄 원)" class="money" style="width:120px">
           <input id="offReason" autocomplete="off" placeholder="사유 (예: 오염·단골·불량)" aria-label="금액 할인 사유" style="flex:1;min-width:140px">
         </div>
-        <div class="hint" id="offSum" style="margin-top:4px"></div>
+        <div class="totals" id="totals" aria-live="polite"></div>
       </div>
     </section>
   </div>
@@ -226,7 +231,7 @@ a.link{color:var(--accent);font-weight:500}
 
 <div class="sticky" id="stickyBar">
   <div class="in">
-    <div class="sum">상품 <span id="sumCount">0</span>줄 <b class="money" id="sumAmt">0원</b></div>
+    <div class="sum">상품 <span id="sumCount">0</span>개 <s class="hint money" id="sumList"></s> <b class="money" id="sumAmt">0원</b></div>
     <button class="btn primary" type="button" id="saveSale" disabled>저장</button>
   </div>
 </div>
@@ -549,8 +554,14 @@ function renderLines() {
   $('#lines').innerHTML = lines.map((l, i) => `<div class="line"><div class="t">${esc(l.name)} (${esc(l.color)}) ${esc(sizeLabel(l.size))}<small>${won(l.listPrice)} → ${esc(l.discount)} → ${won(l.unit)} × ${l.qty}</small>${l.stockAtSale !== undefined && l.stockAtSale <= 0 ? '<small class="zero">⚠ 이지어드민 재고 0 — 손님께 안내</small>' : ''}</div><div class="money">${won(l.amount)}</div><button type="button" class="x" data-i="${i}" aria-label="줄 삭제">×</button></div>`).join('');
   const total = lines.reduce((a, l) => a + l.amount, 0), off = offAmt();
   $('#offBox').hidden = !lines.length;
-  $('#offSum').textContent = off > 0 ? `${won(total)} − ${won(off)} = ${won(Math.max(0, total - off))}` : '';
-  $('#sumCount').textContent = lines.reduce((a, l) => a + l.qty, 0); $('#sumAmt').textContent = won(Math.max(0, total - off));
+  // 저장 전 총액: 할인 전(정가 합계) · % 할인 · 금액 할인 · 결제 금액 (재윤 12/13)
+  const list = lines.reduce((a, l) => a + l.listPrice * l.qty, 0), pay = Math.max(0, total - off);
+  $('#totals').innerHTML = lines.length ? `<div><span>할인 전 금액 (정가 합계)</span><span class="money">${won(list)}</span></div>`
+    + (list - total ? `<div class="minus"><span>% 할인</span><span class="money">−${won(list - total)}</span></div>` : '')
+    + (off > 0 ? `<div class="minus"><span>금액 할인</span><span class="money">−${won(off)}</span></div>` : '')
+    + `<div class="pay"><span>할인된 금액 (결제)</span><span class="money">${won(pay)}</span></div>` : '';
+  $('#sumCount').textContent = lines.reduce((a, l) => a + l.qty, 0); $('#sumAmt').textContent = won(pay);
+  $('#sumList').textContent = list > pay ? won(list) : '';
   $('#saveSale').disabled = !lines.length || !mode;
 }
 $('#lines').addEventListener('click', (e) => { const b = e.target.closest('.x'); if (b) { lines.splice(+b.dataset.i, 1); renderLines(); saveDraft(); } });
@@ -579,8 +590,11 @@ $('#saveSale').onclick = async () => {
   if (!mode) { toast('배송인지 현장 수령인지 먼저 골라 주세요'); $('#mDelivery').scrollIntoView({ block: 'center' }); return; }
   const pickup = mode === 'pickup';
   const c = { name: $('#cName').value.trim(), phone: $('#cPhone').value.trim(), zip: pickup ? '' : $('#cZip').value.trim(), addr: pickup ? '' : $('#cAddr').value.trim(), addr2: pickup ? '' : $('#cAddr2').value.trim() };
-  const miss = [!c.name && '이름', !pickup && !c.phone && '전화', !pickup && !c.addr && '주소'].filter(Boolean);
-  if (miss.length) { toast(miss.join('·') + ' 칸을 채워 주세요'); return; }
+  // 이름·전화·상품 1개 이상은 배송·현장 수령 모두 필수(재윤 12/13). 배송은 주소도.
+  const miss = [!c.name && '이름', !c.phone && '전화', !pickup && !c.addr && '주소'].filter(Boolean);
+  if (miss.length) { toast(miss.join('·') + ' 칸을 채워 주세요'); $(!c.name ? '#cName' : !c.phone ? '#cPhone' : '#cAddr').focus(); return; }
+  if (!/^\d{10,11}$/.test(digits(c.phone))) { toast('전화번호를 끝까지 넣어 주세요 (숫자 10~11자리)'); $('#cPhone').focus(); return; }
+  if (!lines.length) { toast('상품을 1개 이상 담아 주세요'); $('#q').focus(); return; }
   if (c.zip && !/^\d{5}$/.test(c.zip)) { toast('우편번호는 숫자 5자리입니다'); return; }
   if (pt.want) {
     if (digits(c.phone).length < 10) { toast('자사몰 적립은 손님 전화번호가 필요합니다'); $('#cPhone').focus(); return; }
