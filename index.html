@@ -151,7 +151,7 @@ a.link{color:var(--accent);font-weight:500}
       <h2>손님</h2>
       <div class="grid">
         <label class="f">이름 <b class="req">필수</b> <input id="cName" autocomplete="off" placeholder="홍길동"></label>
-        <label class="f">전화 <b class="req">필수</b> <input id="cPhone" inputmode="tel" autocomplete="off" placeholder="010-0000-0000"></label>
+        <label class="f">전화 <b class="req" id="phoneReq">배송 필수</b> <input id="cPhone" inputmode="tel" autocomplete="off" placeholder="010-0000-0000"></label>
         <label class="f ship">우편번호 <input id="cZip" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="12345"></label>
         <label class="f">판매일 <input id="saleDate" type="date" aria-describedby="saleDateHint"><span class="hint" id="saleDateHint">기본은 오늘 · 지난 판매면 날짜를 바꿔 주세요</span></label>
         <label class="f full ship">주소 <input id="cAddr" autocomplete="off" placeholder="서울시 종로구 필운대로2길 22"></label>
@@ -360,6 +360,7 @@ function setMode(m) {
   mode = m;
   document.querySelectorAll('.mode button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.m === m)));
   document.querySelectorAll('.ship').forEach((el) => { el.hidden = m === 'pickup'; });
+  $('#phoneReq').hidden = m === 'pickup';   // 현장 수령은 전화 없어도 됨(재윤 12/13)
   if (m === 'pickup') $('#postcodeBox').hidden = true;
   $('#modeHint').textContent = MODE_HINT[m];
   $('#saveSale').textContent = m === 'pickup' ? '저장 (현장 수령)' : m === 'delivery' ? '저장 (배송)' : '저장';
@@ -590,10 +591,10 @@ $('#saveSale').onclick = async () => {
   if (!mode) { toast('배송인지 현장 수령인지 먼저 골라 주세요'); $('#mDelivery').scrollIntoView({ block: 'center' }); return; }
   const pickup = mode === 'pickup';
   const c = { name: $('#cName').value.trim(), phone: $('#cPhone').value.trim(), zip: pickup ? '' : $('#cZip').value.trim(), addr: pickup ? '' : $('#cAddr').value.trim(), addr2: pickup ? '' : $('#cAddr2').value.trim() };
-  // 이름·전화·상품 1개 이상은 배송·현장 수령 모두 필수(재윤 12/13). 배송은 주소도.
-  const miss = [!c.name && '이름', !c.phone && '전화', !pickup && !c.addr && '주소'].filter(Boolean);
-  if (miss.length) { toast(miss.join('·') + ' 칸을 채워 주세요'); $(!c.name ? '#cName' : !c.phone ? '#cPhone' : '#cAddr').focus(); return; }
-  if (!/^\d{10,11}$/.test(digits(c.phone))) { toast('전화번호를 끝까지 넣어 주세요 (숫자 10~11자리)'); $('#cPhone').focus(); return; }
+  // 이름·상품 1개 이상은 늘 필수, 배송은 전화·주소도(재윤 12/13 — 현장 수령은 전화 없어도 됨). 전화를 넣었으면 10~11자리.
+  const miss = [!c.name && '이름', !pickup && !c.phone && '전화', !pickup && !c.addr && '주소'].filter(Boolean);
+  if (miss.length) { toast(miss.join('·') + ' 칸을 채워 주세요'); $(!c.name ? '#cName' : !pickup && !c.phone ? '#cPhone' : '#cAddr').focus(); return; }
+  if (c.phone && !/^\d{10,11}$/.test(digits(c.phone))) { toast('전화번호를 끝까지 넣어 주세요 (숫자 10~11자리)'); $('#cPhone').focus(); return; }
   if (!lines.length) { toast('상품을 1개 이상 담아 주세요'); $('#q').focus(); return; }
   if (c.zip && !/^\d{5}$/.test(c.zip)) { toast('우편번호는 숫자 5자리입니다'); return; }
   if (pt.want) {
