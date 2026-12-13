@@ -77,7 +77,9 @@ a.link{color:var(--accent);font-weight:500}
 .sticky{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));z-index:6}
 .sticky .in{max-width:720px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;gap:12px}
 .sticky .sum{font-size:13px;color:var(--mute)}
-.sticky .sum b{display:block;font-size:20px;color:var(--fg)}
+.sticky .sum b{font-size:20px;color:var(--fg)}
+.sticky .amtrow{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.sticky .amtrow small{font-size:12px;color:var(--mute)}
 .toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 14px;border-radius:10px;font-size:14px;z-index:7;max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.show{opacity:1}
 .status{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--mute);vertical-align:middle}
@@ -231,7 +233,7 @@ a.link{color:var(--accent);font-weight:500}
 
 <div class="sticky" id="stickyBar">
   <div class="in">
-    <div class="sum">상품 <span id="sumCount">0</span>개 <s class="hint money" id="sumList"></s> <b class="money" id="sumAmt">0원</b></div>
+    <div class="sum">상품 <span id="sumCount">0</span>개<div class="amtrow"><b class="money" id="sumAmt">0원</b><small class="money" id="sumDisc"></small></div></div>
     <button class="btn primary" type="button" id="saveSale" disabled>저장</button>
   </div>
 </div>
@@ -562,7 +564,8 @@ function renderLines() {
     + (off > 0 ? `<div class="minus"><span>금액 할인</span><span class="money">−${won(off)}</span></div>` : '')
     + `<div class="pay"><span>할인된 금액 (결제)</span><span class="money">${won(pay)}</span></div>` : '';
   $('#sumCount').textContent = lines.reduce((a, l) => a + l.qty, 0); $('#sumAmt').textContent = won(pay);
-  $('#sumList').textContent = list > pay ? won(list) : '';
+  // 저장 바 금액 오른쪽: 정상가 → 할인가 (할인율) — 할인이 있을 때만(재윤 12/13)
+  $('#sumDisc').textContent = list > pay ? `${won(list)} → ${won(pay)} (${Math.round((1 - pay / list) * 1000) / 10}% 할인)` : '';
   $('#saveSale').disabled = !lines.length || !mode;
 }
 $('#lines').addEventListener('click', (e) => { const b = e.target.closest('.x'); if (b) { lines.splice(+b.dataset.i, 1); renderLines(); saveDraft(); } });
