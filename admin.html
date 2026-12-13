@@ -272,7 +272,9 @@ function ratesOf(l) {
   return m ? m.map((x) => parseFloat(x)) : [];
 }
 const expectedUnit = (l) => Math.round((l.listPrice || 0) * ratesOf(l).reduce((m, r) => m * (1 - r / 100), 1));
-const discLabel = (l) => { const r = ratesOf(l); return r.length ? r.map((x) => x + '%').join('+') : '없음'; };
+// 전체 금액 할인(선택): 판매 전체 offTotal을 줄 금액 비율로 나눈 이 줄 몫 offShare가 amount에서 빠져 있다. unit은 % 할인까지만.
+const offOf = (l) => Number(l.offShare) || 0;
+const discLabel = (l) => { const r = ratesOf(l); const t = [r.length ? r.map((x) => x + '%').join('+') : '', offOf(l) ? `금액 −${won(offOf(l))}(${l.offReason || '사유 없음'})` : ''].filter(Boolean).join(' '); return t || '없음'; };
 
 function checks() {   // 줄별 '점검 필요' 이유 — 판매 내역의 할인 칸에 붙는다. {'판매id|줄번호': {exp, why}}
   const rows = {}; const seen = {};
@@ -283,6 +285,8 @@ function checks() {   // 줄별 '점검 필요' 이유 — 판매 내역의 할�
     const r = ratesOf(l);
     if (!(r.length === 2 && r[0] === 10 && r[1] === 10)) why.push(['warn', '평소와 다른 할인 (' + discLabel(l) + ')']);
     if (r.reduce((a, b) => a + b, 0) > 25) why.push(['warn', '할인 합 25% 초과']);
+    if (offOf(l)) why.push(['warn', `금액 할인 전체 ${won(l.offTotal)} 중 이 줄 ${won(offOf(l))} (${l.offReason || '사유 없음'})`]);
+    if (l.amount !== l.unit * l.qty - offOf(l)) why.push(['bad', `한 장×수량${offOf(l) ? '−금액 할인' : ''}과 판매가가 다름`]);
     const now = PRICE[`${l.name}|${l.color}|${l.size}`];
     if (now && now !== l.listPrice) why.push(['warn', `지금 자사몰가 ${won(now)} (입력 당시 ${won(l.listPrice)})`]);
     if (!now) why.push(['mute', '현재 상품 목록에 없는 상품']);
@@ -396,8 +400,8 @@ $('#linesBody').addEventListener('click', async (e) => {
 });
 $('#csvLines').onclick = () => {
   if (!D) return;
-  const head = ['판매일', '수령', '손님', '전화', '상품', '컬러', '사이즈', '수량', '정가', '할인', '한장', '판매가', '주문번호', '상태', '반품일'];
-  const rows = flatLines().map((l) => [l.sale.saleDate, l.sale.fulfillment === 'pickup' ? '현장 수령' : '배송', l.sale.customer.name, l.sale.customer.phone, l.name, l.color, sizeLabel(l.size), l.qty, l.listPrice, discLabel(l), l.unit, l.amount, l.orderNo || '', STATUS[l.sale.status] || l.sale.status, l.returned ? String(l.returned.at || '').slice(0, 10) : '']);
+  const head = ['판매일', '수령', '손님', '전화', '상품', '컬러', '사이즈', '수량', '정가', '할인', '한장', '금액할인(이 줄)', '금액할인(판매 전체)', '금액할인 사유', '판매가', '주문번호', '상태', '반품일'];
+  const rows = flatLines().map((l) => [l.sale.saleDate, l.sale.fulfillment === 'pickup' ? '현장 수령' : '배송', l.sale.customer.name, l.sale.customer.phone, l.name, l.color, sizeLabel(l.size), l.qty, l.listPrice, discLabel(l), l.unit, offOf(l) || '', l.offTotal || '', l.offReason || '', l.amount, l.orderNo || '', STATUS[l.sale.status] || l.sale.status, l.returned ? String(l.returned.at || '').slice(0, 10) : '']);
   const csv = '﻿' + [head].concat(rows).map((r) => r.map((v) => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(',')).join('\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `쇼룸판매내역_${$('#from').value}_${$('#to').value}.csv`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
 };

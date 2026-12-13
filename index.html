@@ -199,6 +199,14 @@ a.link{color:var(--accent);font-weight:500}
         </div>
       </div>
       <div id="lines" class="lines"></div>
+      <div id="offBox" hidden style="margin-top:10px">
+        <div class="hint">금액 할인 (원, 선택) · 있을 때만. 담긴 상품 <b>전체 합계</b>에서 뺍니다. 금액을 넣으면 사유도 적어 주세요.</div>
+        <div class="row" style="margin-top:4px">
+          <input id="offAmt" inputmode="numeric" placeholder="예: 5000" aria-label="금액 할인 (전체에서 뺄 원)" class="money" style="width:120px">
+          <input id="offReason" autocomplete="off" placeholder="사유 (예: 오염·단골·불량)" aria-label="금액 할인 사유" style="flex:1;min-width:140px">
+        </div>
+        <div class="hint" id="offSum" style="margin-top:4px"></div>
+      </div>
     </section>
   </div>
 
@@ -424,7 +432,7 @@ $('#zipBtn').onclick = () => {
 
 /* ---------- 이지어드민 재고 (경고만) ---------- */
 // 상품을 고르면 그 상품의 컬러·사이즈별 이지어드민 재고를 받아 사이즈 칸에 보여준다. 0 이하이면 경고 — 저장은 막지 않는다(재윤 10/20).
-// DB의 재고수불부 수집분(하루 2회)이라 실시간이 아니다 → 몇 시 기준인지 같이 보여준다.
+// 숫자는 가용재고(정상 − 송장 − 접수, 재윤 12/11) — DB '현재고' 표(재고조회 매일 수집분)라 실시간이 아니다 → 몇 시 기준인지 같이 보여준다.
 const STOCK = {};   // 상품명 → {at, stock:{'이름|컬러|사이즈':{q,d}}, asOf}
 const stockOf = (n, c, sz) => { const e = STOCK[n]; return e && e.stock ? (e.stock[`${n}|${c}|${sz}`] || null) : undefined; };
 const asOfLabel = (n) => { const a = STOCK[n] && STOCK[n].asOf; return a ? new Date(a).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' 수집 기준' : ''; };
@@ -539,11 +547,27 @@ $('#addLine').onclick = () => {
 };
 function renderLines() {
   $('#lines').innerHTML = lines.map((l, i) => `<div class="line"><div class="t">${esc(l.name)} (${esc(l.color)}) ${esc(sizeLabel(l.size))}<small>${won(l.listPrice)} → ${esc(l.discount)} → ${won(l.unit)} × ${l.qty}</small>${l.stockAtSale !== undefined && l.stockAtSale <= 0 ? '<small class="zero">⚠ 이지어드민 재고 0 — 손님께 안내</small>' : ''}</div><div class="money">${won(l.amount)}</div><button type="button" class="x" data-i="${i}" aria-label="줄 삭제">×</button></div>`).join('');
-  const total = lines.reduce((a, l) => a + l.amount, 0);
-  $('#sumCount').textContent = lines.reduce((a, l) => a + l.qty, 0); $('#sumAmt').textContent = won(total);
+  const total = lines.reduce((a, l) => a + l.amount, 0), off = offAmt();
+  $('#offBox').hidden = !lines.length;
+  $('#offSum').textContent = off > 0 ? `${won(total)} − ${won(off)} = ${won(Math.max(0, total - off))}` : '';
+  $('#sumCount').textContent = lines.reduce((a, l) => a + l.qty, 0); $('#sumAmt').textContent = won(Math.max(0, total - off));
   $('#saveSale').disabled = !lines.length || !mode;
 }
 $('#lines').addEventListener('click', (e) => { const b = e.target.closest('.x'); if (b) { lines.splice(+b.dataset.i, 1); renderLines(); saveDraft(); } });
+
+/* ---------- 전체 금액 할인(선택, 재윤 12/13) ---------- */
+// 서버는 줄만 저장하므로 저장할 때 할인액을 줄 금액 비율로 나눠 각 줄 amount에서 뺀다(끝수는 가장 큰 줄).
+// 줄에 offShare(이 줄 몫)·offTotal(판매 전체 할인)·offReason(사유)이 붙는다. 이지어드민·반품·적립은 줄 amount를 그대로 쓴다.
+const offAmt = () => +($('#offAmt').value || 0);
+$('#offAmt').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/[^\d]/g, ''); renderLines(); });
+function splitOff(ls, off) {
+  const total = ls.reduce((a, l) => a + l.amount, 0);
+  const share = ls.map((l) => Math.floor(off * l.amount / total));
+  let big = 0; ls.forEach((l, i) => { if (l.amount > ls[big].amount) big = i; });
+  share[big] += off - share.reduce((a, b) => a + b, 0);
+  return share;
+}
+function resetOff() { $('#offAmt').value = ''; $('#offReason').value = ''; }
 
 /* ---------- 초안(이 기기) ---------- */
 // 손님 정보는 기기에 남기지 않는다(성일 10/19): 초안 저장 없음, 새로고침하면 빈 화면. 예전 키는 지운다.
@@ -563,7 +587,12 @@ $('#saveSale').onclick = async () => {
     if (pt.busy) { toast('자사몰 아이디를 찾는 중입니다. 잠시 뒤 다시 저장하세요'); return; }
     if (pt.members && pt.members.length > 1 && !pt.memberId) { toast('적립할 자사몰 아이디를 골라 주세요'); $('#ptBox').scrollIntoView({ block: 'center' }); return; }
   }
-  const sale = { id: uid(), createdAt: new Date().toISOString(), fulfillment: mode, customer: c, memo: $('#cMemo').value.trim(), lines: lines.map((l) => Object.assign({}, l)), ...(pt.want ? { points: { want: true, memberId: pt.memberId } } : {}) };
+  const off = offAmt(), offReason = $('#offReason').value.trim(), gross = lines.reduce((a, l) => a + l.amount, 0);
+  if (off > 0 && !offReason) { toast('금액 할인 사유를 적어 주세요'); $('#offReason').focus(); return; }
+  if (!off && offReason) { toast('금액 할인 금액을 넣거나 사유 칸을 비워 주세요'); $('#offAmt').focus(); return; }
+  if (off > gross) { toast(`금액 할인이 합계(${won(gross)})보다 큽니다`); $('#offAmt').focus(); return; }
+  const shares = off > 0 ? splitOff(lines, off) : null;
+  const sale = { id: uid(), createdAt: new Date().toISOString(), fulfillment: mode, customer: c, memo: $('#cMemo').value.trim(), lines: lines.map((l, i) => Object.assign({}, l, shares && shares[i] ? { amount: l.amount - shares[i], offShare: shares[i], offTotal: off, offReason } : {})), ...(pt.want ? { points: { want: true, memberId: pt.memberId } } : {}) };
   const saleDate = curSaleDate();
   if (saleDate > saleDay.today) { toast('판매일이 미래입니다. 다시 골라 주세요'); return; }
   sale.saleDate = saleDate;
@@ -574,7 +603,7 @@ $('#saveSale').onclick = async () => {
   const n = sale.lines.length;
   const dayMsg = sale.saleDate !== saleDay.today ? ` · 판매일 ${sale.saleDate}` : '';
   lines = []; ['cName','cPhone','cZip','cAddr','cAddr2','cMemo'].forEach((id) => $('#' + id).value = '');
-  clearPick(); setMode(''); resetPt(); resetSaleDate();
+  resetOff(); renderLines(); clearPick(); setMode(''); resetPt(); resetSaleDate();
   toast((pickup ? `${c.name} 님 현장 수령 ${n}줄 저장 (이지어드민에 안 올림)` : `${c.name} 님 배송 ${n}줄 저장 → 관리자가 이지어드민에 올립니다`) + dayMsg + ptMsg);
 };
 
@@ -643,7 +672,7 @@ function renderList() {
     }
     html += `<div class="sale" data-id="${s.id}"><div class="hd"><div><span class="badge${pickup ? ' pickup' : ''}">${pickup ? '현장 수령' : '배송'}</span> <b>${esc(s.customer.name)}</b> <span class="hint">${esc(ph)}</span> <span class="status ${s.status}">${STATUS[s.status] || s.status}</span></div><div class="money"><b>${won(sum)}</b>${sum !== full ? ` <span class="hint">(반품 뒤 · 원래 ${won(full)})</span>` : ''}</div></div>
       ${pickup ? '' : `<div class="addr">[${esc(s.customer.zip || '우편번호 없음')}] ${esc(String(s.customer.addr || '').split(' ').slice(0, 2).join(' '))} … (주소는 관리자 페이지에서)</div>`}${s.memo ? `<div class="addr">${esc(s.memo)}</div>` : ''}${s.result && !pickup ? `<div class="addr" style="color:${s.status === 'failed' ? 'var(--warn)' : 'var(--ok)'}">${esc(s.result)}</div>` : ''}
-      ${ptLine(s)}
+      ${ptLine(s)}${(() => { const l = s.lines.find((x) => x.offTotal); return l ? `<div class="addr">금액 할인 −${won(l.offTotal)} (${esc(l.offReason || '')})</div>` : ''; })()}
       <ul>${s.lines.map((l, i) => { const t = `${esc(l.name)} (${esc(l.color)}) ${esc(sizeLabel(l.size))} × ${l.qty}${l.orderNo ? `<code>${l.orderNo}</code>` : ''}`; return `<li class="${l.returned ? 'ret' : ''}"><span>${sel && live(l) ? `<label><input type="checkbox" data-i="${i}"> <span>${t}</span></label>` : `<span class="lt">${t}</span>`}${retTag(l)}</span><span class="money">${won(l.amount)}</span></li>`; }).join('')}</ul>
       <div class="acts">${acts}</div></div>`;
   });
