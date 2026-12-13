@@ -104,6 +104,8 @@ a.link{color:var(--accent);font-weight:500}
 .sale .edit .full{grid-column:1/-1}
 .datehd{margin-top:14px;font-weight:700;font-size:14px;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .datehd .hint{font-weight:400}
+.todaybar{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.todaybar b{font-size:20px}
 .empty{padding:28px 10px;text-align:center;color:var(--mute);font-size:14px}
 .notice{font-size:12px;padding:8px 10px;border-radius:8px;background:var(--warn-soft);color:var(--warn);margin-top:8px}
 .notice.ok{background:var(--soft);color:var(--accent)}
@@ -145,6 +147,10 @@ a.link{color:var(--accent);font-weight:500}
   </header>
 
   <div id="panel-entry" role="tabpanel">
+    <section class="card todaybar" id="todayBox" aria-live="polite">
+      <span>오늘 결제 합계 <span class="hint" id="todayDate"></span></span>
+      <span><b class="money" id="todayAmt">0원</b> <span class="hint" id="todayMeta"></span></span>
+    </section>
     <section class="card">
       <h2>수령 방법</h2>
       <div class="mode" role="group" aria-label="수령 방법">
@@ -686,7 +692,17 @@ function editForm(s) {
     + (pickup ? '' : `${f('zip', '우편번호', c.zip)}<button class="btn small" type="button" data-act="editzip" style="align-self:end">주소 검색 (우편번호)</button><div class="full pcbox" hidden style="border:1px solid var(--line);border-radius:8px;overflow:hidden;height:440px;max-width:100%"></div>${f('addr', '주소 *', c.addr, ' class="full"')}${f('addr2', '상세주소', c.addr2, ' class="full"')}`)
     + `${f('memo', '메모', s.memo, ' class="full"')}</div>`;
 }
+// 오늘 결제 합계(재윤 12/13): 판매일이 오늘인 판매의 결제 금액 합(반품한 상품은 뺌)
+function renderToday() {
+  const d = saleDay.today, ss = store.sales.filter((s) => s.saleDate === d);
+  let amt = 0, pcs = 0, n = 0;
+  ss.forEach((s) => { const ls = s.lines.filter(live); if (!ls.length) return; n++; ls.forEach((l) => { amt += l.amount; pcs += Number(l.qty) || 0; }); });
+  $('#todayDate').textContent = d;
+  $('#todayAmt').textContent = won(amt);
+  $('#todayMeta').textContent = `${n}건 · ${pcs}장`;
+}
 function renderList() {
+  renderToday();
   const open = store.sales.filter((s) => !DONE.includes(s.status));
   $('#openCount').textContent = open.length ? `(${open.length})` : '';
   const list = visibleSales(); const box = $('#salesList');
