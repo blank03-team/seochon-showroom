@@ -149,8 +149,8 @@ tr.failed td{background:var(--bad-soft)}
       <div class="tbl"><table><thead><tr><th><input type="checkbox" id="upAll" checked aria-label="모두 고르기"></th><th>판매일</th><th>손님</th><th>주소</th><th>상품</th><th class="num">금액</th><th>올리기 상태</th><th></th></tr></thead><tbody id="upBody"></tbody></table></div>
     </section>
     <section class="card"><h2>매장으로 받기 (현장 수령으로 나간 상품 채우기)</h2>
-      <p class="hint">현장 수령한 상품을 창고에서 매장으로 다시 받는 주문입니다. 판매가 아니라서 금액은 0원이고 매출에 들어가지 않습니다.<br><b>제품 다시 받기</b>: 체크한 상품에서 더하거나 빼고 받는 주소를 바꿉니다. <b>이지어드민에 올리기</b>: 체크한 것을 바로 올립니다(받는 곳 <span id="rsStore"></span>).</p>
-      <div class="row"><button class="btn" id="rsNew">제품 다시 받기</button><button class="btn primary" id="rsUp">이지어드민에 올리기</button><span class="hint" id="rsHint"></span><button class="btn small" id="rsOldShow" hidden></button></div>
+      <p class="hint">현장 수령한 상품을 창고에서 매장으로 다시 받는 주문입니다. 판매가 아니라서 금액은 0원이고 매출에 들어가지 않습니다.<br><b>제품 추가, 주소변경하기</b>: 체크한 상품에서 더하거나 빼고 받는 주소를 바꿉니다. <b>이지어드민에 올리기</b>: 체크한 것을 바로 올립니다(받는 곳 <span id="rsStore"></span>).</p>
+      <div class="row"><button class="btn" id="rsNew">제품 추가, 주소변경하기</button><button class="btn primary" id="rsUp">이지어드민에 올리기</button><span class="hint" id="rsHint"></span><button class="btn small" id="rsOldShow" hidden></button></div>
       <div class="tbl"><table><thead><tr><th></th><th>날짜</th><th>손님 · 받는 곳</th><th>상품</th><th>상태</th><th></th></tr></thead><tbody id="rsBody"></tbody></table></div>
     </section>
     <section class="card"><h2>올라간 건 (최근 7일)</h2>
@@ -586,7 +586,7 @@ function openRestock(o) {
   rf = Object.assign({ id: newRsId(), ids: [], restockIds: [], c: Object.assign({}, STORE), items: addPickups([], newPickups()), old: false, pick: null }, o);
   const f = (k, label, full, x = '') => `<label${full ? ' class="full"' : ''}>${label}<input class="f" data-c="${k}" value="${esc(rf.c[k])}" autocomplete="off"${x}></label>`;
   const n = rf.ids.length;
-  $('#rsCard').innerHTML = `<h3 id="rsTitle">제품 다시 받기</h3><p class="hint">받을 상품과 받는 곳을 확인해 주세요.</p>
+  $('#rsCard').innerHTML = `<h3 id="rsTitle">제품 추가, 주소변경하기</h3><p class="hint">받을 상품과 받는 곳을 확인해 주세요.</p>
     <h4>받을 상품 <span id="rsCnt"></span></h4><div id="rsItems"></div>
     <div class="row" style="margin-top:8px"><input class="f" id="rsQ" placeholder="더 받을 상품명 검색" autocomplete="off" style="flex:1;min-width:180px"><button class="btn small" data-r="old" id="rsOld"></button></div>
     <div class="rsres" id="rsRes"></div>
