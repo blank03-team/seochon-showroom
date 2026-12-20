@@ -150,7 +150,7 @@ tr.failed td{background:var(--bad-soft)}
     </section>
     <section class="card"><h2>매장으로 받기 (현장 수령으로 나간 상품 채우기)</h2>
       <p class="hint">현장 수령한 상품을 창고에서 매장으로 다시 받는 주문입니다. 판매가 아니라서 금액은 0원이고 매출에 들어가지 않습니다.<br><b>제품 추가, 주소변경하기</b>: 체크한 상품에서 더하거나 빼고 받는 주소를 바꿉니다. <b>이지어드민에 올리기</b>: 체크한 것을 바로 올립니다(받는 곳 <span id="rsStore"></span>).</p>
-      <div class="row"><button class="btn" id="rsNew">제품 추가, 주소변경하기</button><button class="btn primary" id="rsUp">이지어드민에 올리기</button><span class="hint" id="rsHint"></span><button class="btn small" id="rsOldShow" hidden></button></div>
+      <div class="row"><button class="btn" id="rsNew">제품 추가, 주소변경하기</button><button class="btn primary" id="rsUp">이지어드민에 올리기</button><span class="hint" id="rsHint"></span><button class="btn" id="rsOldShow" hidden></button></div>
       <div class="tbl"><table><thead><tr><th></th><th>날짜</th><th>손님 · 받는 곳</th><th>상품</th><th>상태</th><th></th></tr></thead><tbody id="rsBody"></tbody></table></div>
     </section>
     <section class="card"><h2>올라간 건 (최근 7일)</h2>
@@ -550,7 +550,7 @@ const pickupRow = (p) => `<tr><td><input type="checkbox" class="pkSel" data-k="$
 function renderRestocks(rs) {
   const news = newPickups(), olds = oldPickups(), shown = (rsShowOld ? olds : []).concat(news).reverse();
   $('#rsStore').textContent = `${STORE.name}, ${STORE.addr}`;
-  $('#rsOldShow').hidden = !olds.length; $('#rsOldShow').textContent = `${RS_FROM.slice(5).replace('-', '/')} 전 ${pcs(olds)}장 ${rsShowOld ? '숨기기' : '보기'}`;
+  $('#rsOldShow').hidden = !olds.length; $('#rsOldShow').textContent = `이전 현장 수령 리스트 ${rsShowOld ? '숨기기' : '보기'}`;
   $('#rsHint').textContent = `아직 안 올린 현장 수령 ${pcs(news)}장`;
   $('#rsBody').innerHTML = shown.length + rs.length ? shown.map(pickupRow).join('') + rs.slice().reverse().map((r) => {
     const open = RS_OPEN.includes(r.status), c = r.customer;
