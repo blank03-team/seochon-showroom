@@ -49,9 +49,11 @@ input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid v
 a.link{color:var(--accent);font-weight:500}
 .hint{font-size:12px;color:var(--mute)}
 .req{font-size:11px;color:var(--warn);font-weight:600}
+.lb{display:flex;align-items:baseline;gap:6px}
 .totals{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:8px 12px}
 .totals div{display:flex;justify-content:space-between;padding:2px 0;font-size:14px}
 .totals .minus{color:var(--warn)}
+.totals .rate{color:var(--mute)}
 .totals .pay{border-top:1px solid var(--line);margin-top:4px;padding-top:6px;font-weight:700;font-size:16px}
 .results{display:flex;flex-direction:column;gap:4px;max-height:280px;overflow:auto;margin-top:8px}
 .results button{text-align:left;font:inherit;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);display:flex;justify-content:space-between;gap:8px}
@@ -104,6 +106,28 @@ a.link{color:var(--accent);font-weight:500}
 .sale .edit .full{grid-column:1/-1}
 .datehd{margin-top:14px;font-weight:700;font-size:14px;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .datehd .hint{font-weight:400}
+.datehd .day{font-size:15px;font-weight:700}
+.datehd .day b{font-size:22px;font-weight:700;margin-left:4px}
+.line .pk{display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;font-size:13px;cursor:pointer}
+.line .pk input{width:auto}
+.line .pk.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.sale li .pr{display:block;font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
+.sale li.ret .pr{text-decoration:line-through}
+.sale li .pktag{font-size:11px;padding:1px 6px;border-radius:6px;background:var(--fg);color:var(--bg);margin-left:4px;white-space:nowrap}
+.saletot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;margin-top:6px;padding-top:6px;border-top:1px solid var(--line);font-size:13px;font-variant-numeric:tabular-nums}
+.saletot b{font-size:15px}
+.saletot span:last-child{margin-left:auto}
+.el{border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:8px;background:var(--card)}
+.el .nm{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.el .nm b{min-width:0;overflow-wrap:anywhere;font-size:14px}
+.el .nm span{display:flex;gap:4px;flex:none}
+.el .g{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
+.el .g label{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--mute);min-width:0}
+.el .g .full{grid-column:1/-1}
+.sale li > .money{white-space:nowrap}
+.el .ft{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;font-size:13px}
+.el .ft label{display:flex;flex-direction:row;align-items:center;gap:6px;color:var(--fg);font-size:13px}
+.el .ft input{width:auto}
 .todaybar{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .todaybar b{font-size:20px}
 .empty{padding:28px 10px;text-align:center;color:var(--mute);font-size:14px}
@@ -163,8 +187,8 @@ a.link{color:var(--accent);font-weight:500}
     <section class="card">
       <h2>손님</h2>
       <div class="grid">
-        <label class="f">이름 <b class="req">필수</b> <input id="cName" autocomplete="off" placeholder="홍길동"></label>
-        <label class="f">전화 <b class="req" id="phoneReq">배송 필수</b> <input id="cPhone" inputmode="tel" autocomplete="off" placeholder="010-0000-0000"></label>
+        <label class="f"><span class="lb">이름 <b class="req">필수</b></span> <input id="cName" autocomplete="off" placeholder="홍길동"></label>
+        <label class="f"><span class="lb">전화 <b class="req" id="phoneReq">배송 필수</b></span> <input id="cPhone" inputmode="tel" autocomplete="off" placeholder="010-0000-0000"></label>
         <label class="f ship">우편번호 <input id="cZip" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="12345"></label>
         <label class="f">판매일 <input id="saleDate" type="date" aria-describedby="saleDateHint"><span class="hint" id="saleDateHint">기본은 오늘 · 지난 판매면 날짜를 바꿔 주세요</span></label>
         <label class="f full ship">주소 <input id="cAddr" autocomplete="off" placeholder="서울시 종로구 필운대로2길 22"></label>
@@ -344,10 +368,10 @@ async function removeSale(id) {
   if (store.mode === 'api') { await api('delete', { id }); await refresh($('#showDone').checked); return; }
   store.sales = store.sales.filter((s) => s.id !== id); renderList();
 }
-async function editSale(id, customer, memo) {   // 올리기 전 판매의 손님 정보·메모 고치기(재윤 12/13)
-  if (store.mode === 'api') { await api('edit', { id, customer, memo }); await refresh($('#showDone').checked); return; }
+async function editSale(id, customer, memo, updatedAt, lines) {   // 올리기 전 판매의 손님 정보·메모(재윤 12/13)·상품·가격(재윤 12/20) 고치기. lines는 바꿨을 때만
+  if (store.mode === 'api') { await api('edit', { id, customer, memo, updatedAt, ...(lines ? { lines } : {}) }); await refresh($('#showDone').checked); return; }
   const s = store.sales.find((x) => x.id === id); if (!s) return;
-  Object.assign(s.customer, customer); s.memo = memo; renderList();
+  Object.assign(s.customer, customer); s.memo = memo; if (lines) s.lines = lines.map(({ src, ...l }) => (src !== null && s.lines[src].returned ? s.lines[src] : l)); renderList();
 }
 async function returnLines(id, idx, undo) {
   if (store.mode === 'api') { await api('return', { id, idx, undo: !!undo }); await refresh($('#showDone').checked); return; }
@@ -371,7 +395,7 @@ $('#tab-entry').onclick = () => showTab('entry'); $('#tab-list').onclick = () =>
 let mode = '';
 const MODE_HINT = {
   '': '먼저 배송인지 현장 수령인지 골라 주세요.',
-  delivery: '배송: 저장하면 관리자가 이지어드민에 올려 보냅니다. 이름·전화·주소가 필요합니다.',
+  delivery: '배송: 저장하면 관리자가 이지어드민에 올려 보냅니다. 이름·전화·주소가 필요합니다. 일부만 가져가시면 담은 상품에서 현장 수령을 체크하세요.',
   pickup: '현장 수령: 손님이 지금 가져갑니다. 이지어드민에 올리지 않습니다. 주소는 적지 않아도 됩니다.',
 };
 function setMode(m) {
@@ -563,6 +587,8 @@ function clearPick() { picked = null; unitManual = false; $('#pick').hidden = tr
 
 /* ---------- 담긴 줄 ---------- */
 let lines = [];
+// 총 할인율(%) — 정가 대비 얼마나 깎였나, 소수 한 자리
+const pctOff = (list, pay) => (list > 0 ? Math.max(0, Math.round((1 - pay / list) * 1000) / 10) : 0);
 $('#addLine').onclick = () => {
   const unit = +$('#unitAmt').value;
   const rates = discRates(); const label = unitManual && unit !== calcUnit() ? discLabel() + ' (금액 직접)' : discLabel();
@@ -573,21 +599,24 @@ $('#addLine').onclick = () => {
   renderLines(); saveDraft(); toast(`담았습니다 (${lines.length}줄). 다른 컬러·사이즈를 이어서 고르거나 닫기를 누르세요.`);
 };
 function renderLines() {
-  $('#lines').innerHTML = lines.map((l, i) => `<div class="line"><div class="t">${esc(l.name)} (${esc(l.color)}) ${esc(sizeLabel(l.size))}<small>${won(l.listPrice)} → ${esc(l.discount)} → ${won(l.unit)} × ${l.qty}</small>${l.stockAtSale !== undefined && l.stockAtSale <= 0 ? '<small class="zero">⚠ 이지어드민 재고 0 — 손님께 안내</small>' : ''}</div><div class="money">${won(l.amount)}</div><button type="button" class="x" data-i="${i}" aria-label="줄 삭제">×</button></div>`).join('');
+  $('#lines').innerHTML = lines.map((l, i) => `<div class="line"><div class="t">${esc(l.name)} (${esc(l.color)}) ${esc(sizeLabel(l.size))}<small>${won(l.listPrice)} → ${esc(l.discount)} → ${won(l.unit)} × ${l.qty}</small>${l.stockAtSale !== undefined && l.stockAtSale <= 0 ? '<small class="zero">⚠ 이지어드민 재고 0 — 손님께 안내</small>' : ''}${mode === 'delivery' ? `<label class="pk${l.pickup ? ' on' : ''}"><input type="checkbox" class="pkc" data-i="${i}"${l.pickup ? ' checked' : ''}> 현장 수령</label>` : ''}</div><div class="money">${won(l.amount)}</div><button type="button" class="x" data-i="${i}" aria-label="줄 삭제">×</button></div>`).join('');
   const total = lines.reduce((a, l) => a + l.amount, 0), off = offAmt();
   $('#offBox').hidden = !lines.length;
   // 저장 전 총액: 할인 전(정가 합계) · % 할인 · 금액 할인 · 결제 금액 (재윤 12/13)
   const list = lines.reduce((a, l) => a + l.listPrice * l.qty, 0), pay = Math.max(0, total - off);
-  $('#totals').innerHTML = lines.length ? `<div><span>할인 전 금액 (정가 합계)</span><span class="money">${won(list)}</span></div>`
+  $('#totals').innerHTML = lines.length ? `<div><span>할인 전 금액 (정가 합계)</span><span class="money">${won(list)}</span></div><div class="rate"><span>총 할인율</span><span class="money">${pctOff(list, pay)}%</span></div>`
     + (list - total ? `<div class="minus"><span>% 할인</span><span class="money">−${won(list - total)}</span></div>` : '')
     + (off > 0 ? `<div class="minus"><span>금액 할인</span><span class="money">−${won(off)}</span></div>` : '')
     + `<div class="pay"><span>할인된 금액 (결제)</span><span class="money">${won(pay)}</span></div>` : '';
   $('#sumCount').textContent = lines.reduce((a, l) => a + l.qty, 0); $('#sumAmt').textContent = won(pay);
   // 저장 바 금액 오른쪽: 정상가 → 할인가 (할인율) — 할인이 있을 때만(재윤 12/13)
-  $('#sumDisc').textContent = list > pay ? `${won(list)} → ${won(pay)} (${Math.round((1 - pay / list) * 1000) / 10}% 할인)` : '';
+  $('#sumDisc').textContent = list > pay ? `${won(list)} → ${won(pay)} (${pctOff(list, pay)}% 할인)` : '';
   $('#saveSale').disabled = !lines.length || !mode;
 }
 $('#lines').addEventListener('click', (e) => { const b = e.target.closest('.x'); if (b) { lines.splice(+b.dataset.i, 1); renderLines(); saveDraft(); } });
+
+// 배송 판매 안에서 이 상품만 현장 수령(재윤 12/20) — 이지어드민에 올리지 않는다
+$('#lines').addEventListener('change', (e) => { const c = e.target.closest('.pkc'); if (c) { lines[+c.dataset.i].pickup = c.checked; renderLines(); } });
 
 /* ---------- 전체 금액 할인(선택, 재윤 12/13) ---------- */
 // 서버는 줄만 저장하므로 저장할 때 할인액을 줄 금액 비율로 나눠 각 줄 amount에서 뺀다(끝수는 가장 큰 줄).
@@ -624,12 +653,13 @@ $('#saveSale').onclick = async () => {
     if (pt.busy) { toast('자사몰 아이디를 찾는 중입니다. 잠시 뒤 다시 저장하세요'); return; }
     if (pt.members && pt.members.length > 1 && !pt.memberId) { toast('적립할 자사몰 아이디를 골라 주세요'); $('#ptBox').scrollIntoView({ block: 'center' }); return; }
   }
+  if (!pickup && lines.every((l) => l.pickup)) { toast("모든 상품이 현장 수령입니다. 수령 방법을 '현장 수령'으로 바꿔 주세요"); $('#mPickup').scrollIntoView({ block: 'center' }); return; }
   const off = offAmt(), offReason = $('#offReason').value.trim(), gross = lines.reduce((a, l) => a + l.amount, 0);
   if (off > 0 && !offReason) { toast('금액 할인 사유를 적어 주세요'); $('#offReason').focus(); return; }
   if (!off && offReason) { toast('금액 할인 금액을 넣거나 사유 칸을 비워 주세요'); $('#offAmt').focus(); return; }
   if (off > gross) { toast(`금액 할인이 합계(${won(gross)})보다 큽니다`); $('#offAmt').focus(); return; }
   const shares = off > 0 ? splitOff(lines, off) : null;
-  const sale = { id: uid(), createdAt: new Date().toISOString(), fulfillment: mode, customer: c, memo: $('#cMemo').value.trim(), lines: lines.map((l, i) => Object.assign({}, l, shares && shares[i] ? { amount: l.amount - shares[i], offShare: shares[i], offTotal: off, offReason } : {})), ...(pt.want ? { points: { want: true, memberId: pt.memberId } } : {}) };
+  const sale = { id: uid(), createdAt: new Date().toISOString(), fulfillment: mode, customer: c, memo: $('#cMemo').value.trim(), lines: lines.map(({ pickup: pk, ...l }, i) => Object.assign({}, l, !pickup && pk ? { pickup: true } : {}, shares && shares[i] ? { amount: l.amount - shares[i], offShare: shares[i], offTotal: off, offReason } : {})), ...(pt.want ? { points: { want: true, memberId: pt.memberId } } : {}) };
   const saleDate = curSaleDate();
   if (saleDate > saleDay.today) { toast('판매일이 미래입니다. 다시 골라 주세요'); return; }
   sale.saleDate = saleDate;
@@ -637,11 +667,11 @@ $('#saveSale').onclick = async () => {
   $('#saveSale').disabled = true;
   try { await persistSale(sale); }
   catch (e) { $('#saveSale').disabled = false; toast('저장 실패: ' + e.message); return; }
-  const n = sale.lines.length;
+  const n = sale.lines.length, nPk = sale.lines.filter((l) => l.pickup).length;
   const dayMsg = sale.saleDate !== saleDay.today ? ` · 판매일 ${sale.saleDate}` : '';
   lines = []; ['cName','cPhone','cZip','cAddr','cAddr2','cMemo'].forEach((id) => $('#' + id).value = '');
   resetOff(); renderLines(); clearPick(); setMode(''); resetPt(); resetSaleDate();
-  toast((pickup ? `${c.name} 님 현장 수령 ${n}줄 저장 (이지어드민에 안 올림)` : `${c.name} 님 배송 ${n}줄 저장 → 관리자가 이지어드민에 올립니다`) + dayMsg + ptMsg);
+  toast((pickup ? `${c.name} 님 현장 수령 ${n}줄 저장 (이지어드민에 안 올림)` : `${c.name} 님 배송 ${n - nPk}줄${nPk ? ` · 현장 수령 ${nPk}줄` : ''} 저장 → 배송 상품은 관리자가 이지어드민에 올립니다`) + dayMsg + ptMsg);
 };
 
 /* ---------- 목록 ---------- */
@@ -690,7 +720,93 @@ function editForm(s) {
   const f = (k, label, v, extra = '') => `<label${extra}>${label}<input data-f="${k}" value="${esc(v || '')}" autocomplete="off"${k === 'phone' ? ' inputmode="tel"' : k === 'zip' ? ' inputmode="numeric" maxlength="5"' : ''}></label>`;
   return `<div class="edit">${f('name', '이름 *', c.name)}${f('phone', pickup ? '전화' : '전화 *', c.phone)}`
     + (pickup ? '' : `${f('zip', '우편번호', c.zip)}<button class="btn small" type="button" data-act="editzip" style="align-self:end">주소 검색 (우편번호)</button><div class="full pcbox" hidden style="border:1px solid var(--line);border-radius:8px;overflow:hidden;height:440px;max-width:100%"></div>${f('addr', '주소 *', c.addr, ' class="full"')}${f('addr2', '상세주소', c.addr2, ' class="full"')}`)
-    + `${f('memo', '메모', s.memo, ' class="full"')}</div>`;
+    + `${f('memo', '메모', s.memo, ' class="full"')}</div><div class="edlines">${edLinesHtml()}</div>`;
+}
+// 상품·가격 고치기(재윤 12/20). 고치는 중인 줄은 ed에 따로 두고 '수정 저장' 때만 보낸다. 반품한 줄은 못 고친다.
+let ed = null;   // {id, updatedAt, delivery, lines:[{src, ...줄}], off, reason, dirty, target}
+const ratesOf = (l) => (Array.isArray(l.rates) ? l.rates.map(Number) : (String(l.discount || '').match(/\d+(\.\d+)?%/g) || []).map(parseFloat)).filter((x) => x > 0);
+const unitBy = (l) => Math.round(l.listPrice * l.rates.reduce((m, x) => m * (1 - x / 100), 1));
+const setDiscLabel = (l) => { l.discount = (l.rates.length ? l.rates.map((x) => x + '%').join('+') : '없음') + (l.unit !== unitBy(l) ? ' (금액 직접)' : ''); };
+function startEdit(s) {
+  const o = s.lines.find((l) => live(l) && l.offTotal);
+  ed = { id: s.id, updatedAt: s.updatedAt, delivery: s.fulfillment !== 'pickup', lines: s.lines.map((l, i) => ({ ...l, rates: ratesOf(l), src: i })), off: o ? o.offTotal : 0, reason: o ? o.offReason || '' : '', dirty: false, target: null };
+}
+function edTotals() {
+  const ls = ed.lines.filter(live), list = ls.reduce((a, l) => a + l.listPrice * l.qty, 0), gross = ls.reduce((a, l) => a + l.unit * l.qty, 0);
+  const gone = ed.off ? ed.lines.reduce((a, l) => a + (l.returned ? l.offShare || 0 : 0), 0) : 0;   // 금액 할인 중 반품한 줄 몫은 그대로
+  const pay = gross - (ed.off - gone);
+  return { list, gross, gone, pay, html: `<div><span>정가 합계</span><span class="money">${won(list)}</span></div><div class="rate"><span>총 할인율</span><span class="money">${pctOff(list, pay)}%</span></div><div class="minus"><span>할인액</span><span class="money">−${won(list - pay)}</span></div><div class="pay"><span>결제 금액</span><span class="money">${won(pay)}</span></div>` };
+}
+function edLinesHtml() {
+  if (!ed) return '';
+  const opt = (v, cur, t) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`;
+  return ed.lines.map((l, i) => {
+    if (l.returned) return `<div class="el hint">${esc(l.name)} (${esc(l.color)}) ${esc(sizeLabel(l.size))} × ${l.qty} — 반품한 상품은 고칠 수 없습니다</div>`;
+    const p = PRODUCTS.find((x) => x.n === l.name), cs = p ? p.c.map((c) => c.c) : [];
+    if (l.color && !cs.includes(l.color)) cs.unshift(l.color);
+    const c = p && p.c.find((x) => x.c === l.color), ss = c ? c.s.map((z) => z[0]) : [];
+    if (l.size && !ss.includes(l.size)) ss.unshift(l.size);
+    return `<div class="el" data-l="${i}"><div class="nm"><b>${esc(l.name)}</b><span><button class="btn small" type="button" data-act="edswap">상품 변경</button><button class="btn small" type="button" data-act="edrm">빼기</button></span></div>
+      <div class="g"><label>컬러<select data-e="color">${l.color ? '' : opt('', '', '고르세요')}${cs.map((v) => opt(v, l.color, v)).join('')}</select></label>
+      <label>사이즈<select data-e="size">${l.size ? '' : opt('', '', l.color ? '고르세요' : '컬러 먼저')}${ss.map((v) => opt(v, l.size, sizeLabel(v))).join('')}</select></label>
+      <label>수량<input data-e="qty" inputmode="numeric" value="${l.qty}"></label>
+      <label>할인 % (예: 10+10)<input data-e="rates" value="${l.rates.join('+')}" placeholder="없음"></label>
+      <label class="full">한 장 금액 (원) · 정가 ${won(l.listPrice)}<input data-e="unit" inputmode="numeric" class="money" value="${l.unit || ''}"></label></div>
+      <div class="ft">${ed.delivery ? `<label><input type="checkbox" data-e="pickup"${l.pickup ? ' checked' : ''}> 현장 수령</label>` : '<span></span>'}<span>줄 합계 <b class="money" data-sum>${won(l.unit * l.qty)}</b></span></div></div>`;
+  }).join('')
+    + `<div class="el"><div class="hint">${ed.target === null ? '상품 추가' : `<b>${esc(ed.lines[ed.target].name)}</b> 대신 넣을 상품`}${ed.target === null ? '' : ' <button class="btn small" type="button" data-act="edswapoff">변경 취소</button>'}</div><input data-e="q" autocomplete="off" placeholder="상품명 검색" style="margin-top:4px"><div class="results edres" hidden></div></div>`
+    + `<div class="edit"><label>금액 할인 (전체에서 뺄 원)<input data-e="off" inputmode="numeric" class="money" value="${ed.off || ''}"></label><label>할인 사유<input data-e="reason" value="${esc(ed.reason)}"></label></div><div class="totals edtot">${edTotals().html}</div>`;
+}
+const drawEd = () => { const b = $('#salesList .edlines'); if (b) b.innerHTML = edLinesHtml(); };
+function edPick(l, color, size) {   // 컬러·사이즈를 고르면 정가·바코드를 상품 목록에서 다시 읽고 할인율대로 한 장 금액을 계산
+  const p = PRODUCTS.find((x) => x.n === l.name); if (!p) return;
+  const c = p.c.find((x) => x.c === color) || (p.c.length === 1 ? p.c[0] : null);
+  const z = c && (c.s.find((x) => x[0] === size) || (c.s.length === 1 ? c.s[0] : null));
+  Object.assign(l, { color: c ? c.c : '', size: z ? z[0] : '', listPrice: z ? z[1] : 0, barcode: z ? z[2] : '' });
+  delete l.stockAtSale; l.unit = unitBy(l); setDiscLabel(l);
+}
+$('#salesList').addEventListener('input', (e) => {
+  const el = e.target.closest('[data-e]'); if (!el || !ed) return;
+  const k = el.dataset.e, row = el.closest('[data-l]'), l = row && ed.lines[+row.dataset.l];
+  if (k === 'q') {
+    const t = norm(el.value), box = $('#salesList .edres');
+    const hits = t ? PRODUCTS.filter((p) => t.split(' ').every((w) => norm(p.n).includes(w))).slice(0, 30) : [];
+    box.hidden = !t; box.innerHTML = hits.map((p) => `<button type="button" data-act="edadd" data-p="${PRODUCTS.indexOf(p)}"><span>${esc(p.n)}</span><span class="tag">${esc(p.t)}</span></button>`).join('') || '<div class="empty">없음</div>';
+    return;
+  }
+  ed.dirty = true;
+  if (k === 'color' || k === 'size') { edPick(l, k === 'color' ? el.value : l.color, k === 'size' ? el.value : l.size); drawEd(); return; }
+  if (k === 'reason') { ed.reason = el.value; return; }
+  if (k === 'pickup') { l.pickup = el.checked; return; }
+  if (k === 'rates') {
+    l.rates = (el.value.match(/\d+(\.\d+)?/g) || []).map(Number).filter((x) => x > 0 && x <= 100);
+    l.unit = unitBy(l); row.querySelector('[data-e=unit]').value = l.unit;
+  } else {
+    el.value = el.value.replace(/[^\d]/g, '');
+    if (k === 'off') ed.off = +el.value || 0; else l[k] = +el.value || 0;
+  }
+  if (l) { setDiscLabel(l); row.querySelector('[data-sum]').textContent = won(l.unit * l.qty); }
+  $('#salesList .edtot').innerHTML = edTotals().html;
+});
+// 고친 줄을 서버로 보낼 모양으로. 잘못된 곳이 있으면 알림을 띄우고 null.
+function edResult() {
+  const ls = ed.lines.filter(live), t = edTotals(), reason = ed.reason.trim();
+  const no = (m) => { toast(m); return null; };
+  if (!ed.lines.length) return no('상품을 1개 이상 남겨 주세요. 판매를 없애려면 삭제를 누르세요');
+  if (ls.some((l) => !l.color || !l.size)) return no('컬러와 사이즈를 골라 주세요');
+  if (ls.some((l) => !(l.qty >= 1 && l.qty <= 99))) return no('수량은 1~99로 넣어 주세요');
+  if (ls.some((l) => !(l.unit > 0))) return no('한 장 금액을 넣어 주세요');
+  if (ed.delivery && ls.length && ls.every((l) => l.pickup)) return no("배송할 상품이 없습니다. 전부 현장 수령이면 지우고 '현장 수령'으로 다시 입력해 주세요");
+  if (ed.off && !reason) return no('금액 할인 사유를 적어 주세요');
+  if (!ed.off && reason) return no('금액 할인 금액을 넣거나 사유 칸을 비워 주세요');
+  if (ed.off && ed.off < t.gone) return no(`반품한 상품에 이미 나뉜 할인(${won(t.gone)})보다 작게 할 수 없습니다`);
+  if (t.pay < 0) return no('금액 할인이 상품 합계보다 큽니다');
+  const rest = ed.off - t.gone, sh = rest > 0 && ls.length ? splitOff(ls.map((l) => ({ amount: l.unit * l.qty })), rest) : null;
+  return ed.lines.map((l) => {
+    if (l.returned) return l;
+    const { offShare: _s, offTotal: _t, offReason: _r, pickup, ...x } = l, share = sh ? sh[ls.indexOf(l)] : 0;
+    return { ...x, amount: l.unit * l.qty - share, ...(ed.delivery && pickup ? { pickup: true } : {}), ...(share ? { offShare: share, offTotal: ed.off, offReason: reason } : {}) };
+  });
 }
 // 오늘 결제 합계(재윤 12/13): 판매일이 오늘인 판매의 결제 금액 합(반품한 상품은 뺌)
 function renderToday() {
@@ -701,6 +817,8 @@ function renderToday() {
   $('#todayAmt').textContent = won(amt);
   $('#todayMeta').textContent = `${n}건 · ${pcs}장`;
 }
+// 상품별 정가·할인율·할인액(재윤 12/20). 할인율은 금액 할인까지 넣은 실제 비율.
+const priceLine = (list, pay) => `정가 ${won(list)} · ${list > pay ? `할인율 ${pctOff(list, pay)}% · 할인액 −${won(list - pay)}` : '할인 없음'}`;
 function renderList() {
   renderToday();
   const open = store.sales.filter((s) => !DONE.includes(s.status));
@@ -709,7 +827,7 @@ function renderList() {
   if (!list.length) { box.innerHTML = `<div class="empty">${$('#listQ').value ? '찾는 판매가 없습니다. "일주일보다 지난 판매도 보기"를 켜고 다시 찾아보세요.' : '아직 저장된 판매가 없습니다. 판매 입력 탭에서 손님과 상품을 넣고 저장하세요.'}</div>`; return; }
   let html = '', last = '';
   list.forEach((s) => {
-    if (s.saleDate !== last) { last = s.saleDate; const day = list.filter((x) => x.saleDate === s.saleDate), dayAmt = day.reduce((a, x) => a + x.lines.filter(live).reduce((b, l) => b + l.amount, 0), 0); html += `<div class="datehd"><span>${s.saleDate}</span><span class="hint">${day.length}건 · 결제 합계 <b class="money">${won(dayAmt)}</b></span></div>`; }
+    if (s.saleDate !== last) { last = s.saleDate; const day = list.filter((x) => x.saleDate === s.saleDate), dayAmt = day.reduce((a, x) => a + x.lines.filter(live).reduce((b, l) => b + l.amount, 0), 0); html += `<div class="datehd"><span>${s.saleDate}</span><span class="day">${day.length}건 · 결제 합계 <b class="money">${won(dayAmt)}</b></span></div>`; }
     const pickup = s.fulfillment === 'pickup';
     const ph = String(s.customer.phone || '');   // 목록에서도 이름·전화·주소 전부 보임(재윤 12/13)
     const sum = s.lines.filter(live).reduce((a, l) => a + l.amount, 0), full = s.lines.reduce((a, l) => a + l.amount, 0);
@@ -717,20 +835,20 @@ function renderList() {
     const anyLive = s.lines.some(live), undoable = s.lines.some((l) => l.returned && !l.returned.ezDone);
     const deletable = !s.lines.some((l) => l.orderNo) && ['open', 'picked', 'failed'].includes(s.status);
     let acts;
-    const ed = editing === s.id;
-    if (ed) acts = `<button class="btn small primary" data-act="editgo">수정 저장</button><button class="btn small" data-act="editcancel">취소</button>`;
+    const ed_ = editing === s.id ? ' hidden' : '';
+    if (ed_) acts = `<button class="btn small primary" data-act="editgo">수정 저장</button><button class="btn small" data-act="editcancel">취소</button>`;
     else if (sel) acts = `<button class="btn small primary" data-act="retgo">고른 상품 반품</button><button class="btn small" data-act="retcancel">취소</button><span class="hint">반품할 상품에 체크하세요</span>`;
     else if (s.status === 'queued') acts = `<span class="hint">로봇이 이지어드민에 올리는 중… (끝나면 반품할 수 있어요)</span>`;
     else acts = (anyLive ? `<button class="btn small" data-act="ret">반품</button>` : '') + (undoable ? `<button class="btn small" data-act="undo">반품 되돌리기</button>` : '') + (deletable ? `<button class="btn small" data-act="edit">수정</button><button class="btn small" data-act="del">삭제</button>` : '');
-    if (!sel && !ed && s.status !== 'queued' && store.mode === 'api') {
+    if (!sel && !ed_ && s.status !== 'queued' && store.mode === 'api') {
       const ps = s.points && s.points.status;
       if (!s.points && anyLive && digits(s.customer.phone).length >= 10) acts += `<button class="btn small" data-act="ptadd">자사몰 적립 추가</button>`;
       else if (ps === 'wait' || ps === 'fail') acts += `<button class="btn small" data-act="ptoff">적립 취소</button>`;
     }
-    html += `<div class="sale" data-id="${s.id}"><div class="hd"><div><span class="badge${pickup ? ' pickup' : ''}">${pickup ? '현장 수령' : '배송'}</span> <b>${esc(s.customer.name)}</b> ${ph ? `<a class="hint" href="tel:${esc(digits(ph))}">${esc(ph)}</a>` : '<span class="hint">전화 없음</span>'} <span class="status ${s.status}">${STATUS[s.status] || s.status}</span></div><div class="money"><b>${won(sum)}</b>${sum !== full ? ` <span class="hint">(반품 뒤 · 원래 ${won(full)})</span>` : ''}</div></div>
-      ${ed ? editForm(s) : `${pickup ? '' : `<div class="cinfo">[${esc(s.customer.zip || '우편번호 없음')}] ${esc(s.customer.addr || '')} ${esc(s.customer.addr2 || '')}</div>`}${s.memo ? `<div class="addr">${esc(s.memo)}</div>` : ''}`}${s.result && !pickup ? `<div class="addr" style="color:${s.status === 'failed' ? 'var(--warn)' : 'var(--ok)'}">${esc(s.result)}</div>` : ''}
-      ${ptLine(s)}${(() => { const l = s.lines.find((x) => x.offTotal); return l ? `<div class="addr">금액 할인 −${won(l.offTotal)} (${esc(l.offReason || '')})</div>` : ''; })()}
-      <ul>${s.lines.map((l, i) => { const t = `${esc(l.name)} (${esc(l.color)}) ${esc(sizeLabel(l.size))} × ${l.qty}${l.orderNo ? `<code>${l.orderNo}</code>` : ''}`; return `<li class="${l.returned ? 'ret' : ''}"><span>${sel && live(l) ? `<label><input type="checkbox" data-i="${i}"> <span>${t}</span></label>` : `<span class="lt">${t}</span>`}${retTag(l)}</span><span class="money">${won(l.amount)}</span></li>`; }).join('')}</ul>
+    html += `<div class="sale" data-id="${s.id}"><div class="hd"><div><span class="badge${pickup ? ' pickup' : ''}">${pickup ? '현장 수령' : s.lines.some((l) => l.pickup) ? '배송 + 일부 현장 수령' : '배송'}</span> <b>${esc(s.customer.name)}</b> ${ph ? `<a class="hint" href="tel:${esc(digits(ph))}">${esc(ph)}</a>` : '<span class="hint">전화 없음</span>'} <span class="status ${s.status}">${STATUS[s.status] || s.status}</span></div><div class="money"><b>${won(sum)}</b>${sum !== full ? ` <span class="hint">(반품 뒤 · 원래 ${won(full)})</span>` : ''}</div></div>
+      ${ed_ ? editForm(s) : `${pickup ? '' : `<div class="cinfo">[${esc(s.customer.zip || '우편번호 없음')}] ${esc(s.customer.addr || '')} ${esc(s.customer.addr2 || '')}</div>`}${s.memo ? `<div class="addr">${esc(s.memo)}</div>` : ''}`}${s.result && !pickup ? `<div class="addr" style="color:${s.status === 'failed' ? 'var(--warn)' : 'var(--ok)'}">${esc(s.result)}</div>` : ''}
+      ${ptLine(s)}${(() => { const l = s.lines.find((x) => live(x) && x.offTotal); return l ? `<div class="addr">금액 할인 −${won(l.offTotal)} (${esc(l.offReason || '')})</div>` : ''; })()}
+      <ul${ed_}>${s.lines.map((l, i) => { const t = `${esc(l.name)} (${esc(l.color)}) ${esc(sizeLabel(l.size))} × ${l.qty}${l.orderNo ? `<code>${l.orderNo}</code>` : ''}`, tag = l.pickup && !pickup ? '<span class="pktag">현장 수령</span>' : ''; return `<li class="${l.returned ? 'ret' : ''}"><span>${sel && live(l) ? `<label><input type="checkbox" data-i="${i}"> <span>${t}</span></label>` : `<span class="lt">${t}</span>`}${tag}${retTag(l)}<span class="pr">${priceLine(l.listPrice * l.qty, l.amount)}</span></span><b class="money">${won(l.amount)}</b></li>`; }).join('')}</ul>${!ed_ && anyLive ? `<div class="saletot"><span>합계 ${priceLine(s.lines.filter(live).reduce((a, l) => a + l.listPrice * l.qty, 0), sum)}</span><span>결제 <b>${won(sum)}</b></span></div>` : ''}
       <div class="acts">${acts}</div></div>`;
   });
   box.innerHTML = html;
@@ -753,7 +871,16 @@ $('#salesList').addEventListener('click', async (e) => {
     } catch (err) { toast('실패: ' + err.message); }
     return;
   }
-  if (act === 'edit') { editing = id; returning = null; renderList(); const i = $(`.sale[data-id="${id}"] [data-f=name]`); if (i) i.focus(); return; }
+  if (act === 'edrm') { ed.lines.splice(+b.closest('[data-l]').dataset.l, 1); ed.dirty = true; ed.target = null; drawEd(); return; }
+  if (act === 'edswap') { ed.target = +b.closest('[data-l]').dataset.l; drawEd(); $('#salesList [data-e=q]').focus(); return; }
+  if (act === 'edswapoff') { ed.target = null; drawEd(); return; }
+  if (act === 'edadd') {
+    const p = PRODUCTS[+b.dataset.p], first = ed.lines.find(live);
+    if (ed.target === null) ed.lines.push({ src: null, qty: 1, rates: first ? first.rates.slice() : [] });
+    const l = ed.lines[ed.target === null ? ed.lines.length - 1 : ed.target];
+    l.name = p.n; edPick(l, '', ''); ed.dirty = true; ed.target = null; drawEd(); return;
+  }
+  if (act === 'edit') { startEdit(s); editing = id; returning = null; renderList(); const i = $(`.sale[data-id="${id}"] [data-f=name]`); if (i) i.focus(); return; }
   if (act === 'editzip') {
     const box = b.closest('.sale');
     openPostcode(box.querySelector('.pcbox'), (zip, addr) => {
@@ -762,7 +889,7 @@ $('#salesList').addEventListener('click', async (e) => {
     });
     return;
   }
-  if (act === 'editcancel') { editing = null; renderList(); return; }
+  if (act === 'editcancel') { editing = null; ed = null; renderList(); return; }
   if (act === 'editgo') {
     const box = b.closest('.sale'), v = (k) => { const i = box.querySelector(`[data-f=${k}]`); return i ? i.value.trim() : ''; };
     const pickup = s.fulfillment === 'pickup';
@@ -771,12 +898,13 @@ $('#salesList').addEventListener('click', async (e) => {
     if (miss.length) { toast(miss.join('·') + ' 칸을 채워 주세요'); return; }
     if (c.phone && !/^\d{10,11}$/.test(digits(c.phone))) { toast('전화번호를 끝까지 넣어 주세요 (숫자 10~11자리)'); return; }
     if (c.zip && !/^\d{5}$/.test(c.zip)) { toast('우편번호는 숫자 5자리입니다'); return; }
+    const ls = ed.dirty ? edResult() : undefined; if (ls === null) return;
     b.disabled = true;
-    try { await editSale(id, c, v('memo')); editing = null; renderList(); toast(`${c.name} 님 정보를 고쳤습니다`); }
+    try { await editSale(id, c, v('memo'), ed.updatedAt, ls); editing = null; ed = null; renderList(); toast(`${c.name} 님 판매를 고쳤습니다`); }
     catch (err) { b.disabled = false; toast('수정 실패: ' + err.message); }
     return;
   }
-  if (act === 'ret') { returning = id; editing = null; renderList(); return; }
+  if (act === 'ret') { returning = id; editing = null; ed = null; renderList(); return; }
   if (act === 'retcancel') { returning = null; renderList(); return; }
   try {
     if (act === 'retgo') {
