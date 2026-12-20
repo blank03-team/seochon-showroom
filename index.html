@@ -53,7 +53,6 @@ a.link{color:var(--accent);font-weight:500}
 .totals{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:8px 12px}
 .totals div{display:flex;justify-content:space-between;padding:2px 0;font-size:14px}
 .totals .minus{color:var(--warn)}
-.totals .rate{color:var(--mute)}
 .totals .pay{border-top:1px solid var(--line);margin-top:4px;padding-top:6px;font-weight:700;font-size:16px}
 .results{display:flex;flex-direction:column;gap:4px;max-height:280px;overflow:auto;margin-top:8px}
 .results button{text-align:left;font:inherit;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);display:flex;justify-content:space-between;gap:8px}
@@ -107,7 +106,7 @@ a.link{color:var(--accent);font-weight:500}
 .datehd{margin-top:14px;font-weight:700;font-size:14px;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .datehd .hint{font-weight:400}
 .datehd .day{font-size:15px;font-weight:700}
-.datehd .day b{font-size:22px;font-weight:700;margin-left:4px}
+.datehd .day b{font-weight:700;color:var(--warn);margin-left:2px}
 .line .pk{display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;font-size:13px;cursor:pointer}
 .line .pk input{width:auto}
 .line .pk.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
@@ -604,8 +603,8 @@ function renderLines() {
   $('#offBox').hidden = !lines.length;
   // 저장 전 총액: 할인 전(정가 합계) · % 할인 · 금액 할인 · 결제 금액 (재윤 12/13)
   const list = lines.reduce((a, l) => a + l.listPrice * l.qty, 0), pay = Math.max(0, total - off);
-  $('#totals').innerHTML = lines.length ? `<div><span>할인 전 금액 (정가 합계)</span><span class="money">${won(list)}</span></div><div class="rate"><span>총 할인율</span><span class="money">${pctOff(list, pay)}%</span></div>`
-    + (list - total ? `<div class="minus"><span>% 할인</span><span class="money">−${won(list - total)}</span></div>` : '')
+  $('#totals').innerHTML = lines.length ? `<div><span>할인 전 금액 (정가 합계)</span><span class="money">${won(list)}</span></div>`
+    + (list - total ? `<div class="minus"><span>${pctOff(list, total)}% 할인</span><span class="money">−${won(list - total)}</span></div>` : '')
     + (off > 0 ? `<div class="minus"><span>금액 할인</span><span class="money">−${won(off)}</span></div>` : '')
     + `<div class="pay"><span>할인된 금액 (결제)</span><span class="money">${won(pay)}</span></div>` : '';
   $('#sumCount').textContent = lines.reduce((a, l) => a + l.qty, 0); $('#sumAmt').textContent = won(pay);
@@ -735,7 +734,7 @@ function edTotals() {
   const ls = ed.lines.filter(live), list = ls.reduce((a, l) => a + l.listPrice * l.qty, 0), gross = ls.reduce((a, l) => a + l.unit * l.qty, 0);
   const gone = ed.off ? ed.lines.reduce((a, l) => a + (l.returned ? l.offShare || 0 : 0), 0) : 0;   // 금액 할인 중 반품한 줄 몫은 그대로
   const pay = gross - (ed.off - gone);
-  return { list, gross, gone, pay, html: `<div><span>정가 합계</span><span class="money">${won(list)}</span></div><div class="rate"><span>총 할인율</span><span class="money">${pctOff(list, pay)}%</span></div><div class="minus"><span>할인액</span><span class="money">−${won(list - pay)}</span></div><div class="pay"><span>결제 금액</span><span class="money">${won(pay)}</span></div>` };
+  return { list, gross, gone, pay, html: `<div><span>정가 합계</span><span class="money">${won(list)}</span></div><div class="minus"><span>${pctOff(list, pay)}% 할인</span><span class="money">−${won(list - pay)}</span></div><div class="pay"><span>결제 금액</span><span class="money">${won(pay)}</span></div>` };
 }
 function edLinesHtml() {
   if (!ed) return '';

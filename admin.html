@@ -63,6 +63,7 @@ tr:hover td{background:var(--soft)}
 .flag.ok{background:var(--soft);color:var(--ok)}
 .flag.mute{background:var(--bg);color:var(--mute);border:1px solid var(--line)}
 .hint{font-size:12px;color:var(--mute)}
+#rsBody td:nth-child(2){white-space:nowrap}
 .empty{padding:24px 10px;text-align:center;color:var(--mute)}
 .btn{font:inherit;font-size:14px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
 .btn.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent);font-weight:700}
@@ -148,9 +149,9 @@ tr.failed td{background:var(--bad-soft)}
       <div class="tbl"><table><thead><tr><th><input type="checkbox" id="upAll" checked aria-label="모두 고르기"></th><th>판매일</th><th>손님</th><th>주소</th><th>상품</th><th class="num">금액</th><th>올리기 상태</th><th></th></tr></thead><tbody id="upBody"></tbody></table></div>
     </section>
     <section class="card"><h2>매장으로 받기 (현장 수령으로 나간 상품 채우기)</h2>
-      <p class="hint">현장 수령한 상품을 창고에서 매장으로 받는 주문입니다. 판매가 아니라서 금액은 0원이고 매출에 들어가지 않습니다. 체크된 것은 위의 올리기 버튼을 누를 때 함께 올라갑니다.</p>
-      <div class="row"><button class="btn" id="rsNew">받을 상품 적기</button><span class="hint" id="rsHint"></span></div>
-      <div class="tbl"><table><thead><tr><th></th><th>적은 날</th><th>받는 곳</th><th>상품</th><th>상태</th><th></th></tr></thead><tbody id="rsBody"></tbody></table></div>
+      <p class="hint">현장 수령한 상품을 창고에서 매장으로 다시 받는 주문입니다. 판매가 아니라서 금액은 0원이고 매출에 들어가지 않습니다.<br><b>제품 다시 받기</b>: 체크한 상품에서 더하거나 빼고 받는 주소를 바꿉니다. <b>이지어드민에 올리기</b>: 체크한 것을 바로 올립니다(받는 곳 <span id="rsStore"></span>).</p>
+      <div class="row"><button class="btn" id="rsNew">제품 다시 받기</button><button class="btn primary" id="rsUp">이지어드민에 올리기</button><span class="hint" id="rsHint"></span><button class="btn small" id="rsOldShow" hidden></button></div>
+      <div class="tbl"><table><thead><tr><th></th><th>날짜</th><th>손님 · 받는 곳</th><th>상품</th><th>상태</th><th></th></tr></thead><tbody id="rsBody"></tbody></table></div>
     </section>
     <section class="card"><h2>올라간 건 (최근 7일)</h2>
       <p class="hint">로봇이 이지어드민 발주 화면에서 확인했거나 '손으로 올렸음'으로 표시한 배송 건입니다.</p>
@@ -532,7 +533,7 @@ async function upload(ids, restockIds) {
 /* ---------- 매장으로 받기 (재윤 12/20) ---------- */
 // 현장 수령으로 나간 상품을 창고에서 매장으로 받는 주문. 한 번 넣은 판매는 다시 나오지 않는다(서버가 src로 기억).
 const RS_OPEN = ['saved', 'exported', 'failed'];
-const RS_LABEL = { saved: '나중에 올리기 (저장됨)', exported: '엑셀 받음 (손으로 올렸으면 표시)', queued: '올리는 중… (2~4분)', registered: '올라감', failed: '실패 — 다시 올려 주세요' };
+const RS_LABEL = { saved: '아직 안 올림 (저장됨)', exported: '엑셀 받음 (손으로 올렸으면 표시)', queued: '올리는 중… (2~4분)', registered: '성공', failed: '실패 — 다시 올려 주세요' };
 const RS_FROM = '2026-12-20';   // 이 기능을 시작한 날. 그 전 현장 수령은 이미 채웠을 수 있어 버튼을 눌러야 들어간다.
 const STORE = { name: '블랭크공삼', phone: '070-8835-3472', zip: '03040', addr: '서울 종로구 필운대로2길 22 1층', addr2: '' };
 const newPickups = () => (D.pickups || []).filter((p) => p.saleDate >= RS_FROM);
@@ -540,13 +541,21 @@ const oldPickups = () => (D.pickups || []).filter((p) => p.saleDate < RS_FROM);
 const pcs = (ls) => ls.reduce((a, l) => a + l.qty, 0);
 const selectedRestocks = () => [...document.querySelectorAll('.rsSel:checked')].map((x) => x.dataset.id);
 const rsText = (l) => `${esc(l.name)} (${esc(l.color)}) ${esc(sizeLabel(l.size))}`;
+// 목록의 체크: 사람이 바꾼 것만 기억한다(30초마다 다시 읽어도 풀리지 않게). 기본은 12/20부터의 현장 수령·저장된 건이 체크
+const rsChk = {}; let rsShowOld = false;
+const pkKey = (p) => `${p.id}|${keyOf(p)}`;
+const isOn = (k, dflt) => (k in rsChk ? rsChk[k] : dflt);
+const checkedPickups = () => { const on = new Set([...document.querySelectorAll('.pkSel:checked')].map((x) => x.dataset.k)); return (D.pickups || []).filter((p) => on.has(pkKey(p))); };
+const pickupRow = (p) => `<tr><td><input type="checkbox" class="pkSel" data-k="${esc(pkKey(p))}"${isOn(pkKey(p), p.saleDate >= RS_FROM) ? ' checked' : ''} aria-label="매장으로 받기"></td><td>${esc(p.saleDate)}</td><td>${esc(p.customer)}<div class="hint">현장 수령</div></td><td>${rsText(p)} ×${p.qty}</td><td><span class="status open">아직 안 올림</span></td><td></td></tr>`;
 function renderRestocks(rs) {
-  const a = pcs(newPickups()), b = pcs(oldPickups());
-  $('#rsHint').textContent = `아직 매장으로 안 받은 현장 수령 ${a}장${b ? ` · ${RS_FROM.slice(5).replace('-', '/')} 전 ${b}장` : ''}`;
-  $('#rsBody').innerHTML = rs.length ? rs.slice().reverse().map((r) => {
+  const news = newPickups(), olds = oldPickups(), shown = (rsShowOld ? olds : []).concat(news).reverse();
+  $('#rsStore').textContent = `${STORE.name}, ${STORE.addr}`;
+  $('#rsOldShow').hidden = !olds.length; $('#rsOldShow').textContent = `${RS_FROM.slice(5).replace('-', '/')} 전 ${pcs(olds)}장 ${rsShowOld ? '숨기기' : '보기'}`;
+  $('#rsHint').textContent = `아직 안 올린 현장 수령 ${pcs(news)}장`;
+  $('#rsBody').innerHTML = shown.length + rs.length ? shown.map(pickupRow).join('') + rs.slice().reverse().map((r) => {
     const open = RS_OPEN.includes(r.status), c = r.customer;
-    return `<tr class="${r.status === 'failed' ? 'failed' : ''}"><td>${open ? `<input type="checkbox" class="rsSel" data-id="${esc(r.id)}" checked aria-label="함께 올리기">` : ''}</td><td>${esc(r.saleDate)}</td><td>${esc(c.name)}<div class="hint">${esc(c.phone)}<br>[${esc(c.zip)}] ${esc([c.addr, c.addr2].filter(Boolean).join(' '))}</div></td><td>${r.lines.map((l) => `${rsText(l)} ×${l.qty}${l.orderNo ? ` <span class="hint">${esc(l.orderNo)}</span>` : ''}`).join('<br>')}</td><td><span class="status ${r.status === 'saved' ? 'open' : r.status}">${RS_LABEL[r.status]}</span>${r.result ? `<div class="hint">${esc(r.result)}</div>` : ''}</td><td>${open ? `<span class="row"><button class="btn small" data-act="rsedit" data-id="${esc(r.id)}">수정</button><button class="btn small" data-act="rsmanual" data-id="${esc(r.id)}">손으로 올렸음</button><button class="btn small" data-act="rsdel" data-id="${esc(r.id)}">삭제</button></span>` : ''}</td></tr>`;
-  }).join('') : '<tr><td colspan="6" class="empty">없음</td></tr>';
+    return `<tr class="${r.status === 'failed' ? 'failed' : ''}"><td>${open ? `<input type="checkbox" class="rsSel" data-id="${esc(r.id)}"${isOn(r.id, true) ? ' checked' : ''} aria-label="함께 올리기">` : ''}</td><td>${esc(r.saleDate)}</td><td>${esc(c.name)}<div class="hint">매장으로 받기<br>${esc(c.phone)}<br>[${esc(c.zip)}] ${esc([c.addr, c.addr2].filter(Boolean).join(' '))}</div></td><td>${r.lines.map((l) => `${rsText(l)} ×${l.qty}${l.orderNo ? ` <span class="hint">${esc(l.orderNo)}</span>` : ''}`).join('<br>')}</td><td><span class="status ${r.status === 'saved' ? 'open' : r.status}">${RS_LABEL[r.status]}</span>${r.result ? `<div class="hint">${esc(r.result)}</div>` : ''}</td><td>${open ? `<span class="row"><button class="btn small" data-act="rsedit" data-id="${esc(r.id)}">수정</button><button class="btn small" data-act="rsmanual" data-id="${esc(r.id)}">손으로 올렸음</button><button class="btn small" data-act="rsdel" data-id="${esc(r.id)}">삭제</button></span>` : ''}</td></tr>`;
+  }).join('') : '<tr><td colspan="6" class="empty">매장으로 받을 현장 수령 상품이 없습니다.</td></tr>';
 }
 let rf = null;   // 적는 중인 매장 받기 {id, ids, restockIds, c, items:[{name,color,size,barcode,qty,src}], old, pick}
 const keyOf = (l) => `${l.name}|${l.color}|${l.size}`;
@@ -559,6 +568,11 @@ function addPickups(items, ps) {
   });
   return items;
 }
+// 수량을 줄였으면 줄인 만큼은 '아직 안 올림'으로 남게, 판매별 장수(src)를 수량까지만 보낸다
+const trimSrc = (l) => { let n = l.qty; return { ...l, src: l.src.map((s) => { const q = Math.min(s.qty, n); n -= q; return { id: s.id, qty: q }; }).filter((s) => s.qty > 0) }; };
+const newRsId = () => 'rs' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+// 적는 중인 주문에 아직 안 들어간 옛 현장 수령
+const oldLeft = () => oldPickups().filter((p) => !rf.items.some((x) => keyOf(x) === keyOf(p) && x.src.some((s) => s.id === p.id)));
 const closeRs = () => { rf = null; $('#rsModal').hidden = true; $('#rsCard').innerHTML = ''; };
 function askRestock(ids, restockIds) {
   const ps = addPickups([], newPickups());
@@ -569,10 +583,10 @@ function askRestock(ids, restockIds) {
   $('#rsModal').hidden = false; $('#rsCard [data-r=yes]').focus();
 }
 function openRestock(o) {
-  rf = Object.assign({ id: 'rs' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), ids: [], restockIds: [], c: Object.assign({}, STORE), items: addPickups([], newPickups()), old: false, pick: null }, o);
+  rf = Object.assign({ id: newRsId(), ids: [], restockIds: [], c: Object.assign({}, STORE), items: addPickups([], newPickups()), old: false, pick: null }, o);
   const f = (k, label, full, x = '') => `<label${full ? ' class="full"' : ''}>${label}<input class="f" data-c="${k}" value="${esc(rf.c[k])}" autocomplete="off"${x}></label>`;
   const n = rf.ids.length;
-  $('#rsCard').innerHTML = `<h3 id="rsTitle">매장으로 받기</h3><p class="hint">받을 상품과 받는 곳을 확인해 주세요.</p>
+  $('#rsCard').innerHTML = `<h3 id="rsTitle">제품 다시 받기</h3><p class="hint">받을 상품과 받는 곳을 확인해 주세요.</p>
     <h4>받을 상품 <span id="rsCnt"></span></h4><div id="rsItems"></div>
     <div class="row" style="margin-top:8px"><input class="f" id="rsQ" placeholder="더 받을 상품명 검색" autocomplete="off" style="flex:1;min-width:180px"><button class="btn small" data-r="old" id="rsOld"></button></div>
     <div class="rsres" id="rsRes"></div>
@@ -584,7 +598,7 @@ function openRestock(o) {
 function drawItems() {
   $('#rsCnt').textContent = `${pcs(rf.items)}장`;
   $('#rsItems').innerHTML = rf.items.map((l, i) => `<div class="rsl"><span>${rsText(l)}${l.src.length ? '' : ' <span class="flag mute">추가</span>'}</span><span class="q"><button class="btn small" data-r="minus" data-i="${i}" aria-label="수량 줄이기">−</button><b>${l.qty}</b><button class="btn small" data-r="plus" data-i="${i}" aria-label="수량 늘리기">+</button><button class="btn small" data-r="rm" data-i="${i}">빼기</button></span></div>`).join('') || '<div class="empty">받을 상품이 없습니다. 아래에서 찾아 넣어 주세요.</div>';
-  const b = oldPickups(); $('#rsOld').hidden = rf.old || !b.length; $('#rsOld').textContent = `${RS_FROM.slice(5).replace('-', '/')} 전 현장 수령 ${pcs(b)}장도 넣기`;
+  const b = oldLeft(); $('#rsOld').hidden = rf.old || !b.length; $('#rsOld').textContent = `${RS_FROM.slice(5).replace('-', '/')} 전 현장 수령 ${pcs(b)}장도 넣기`;
 }
 function drawPick() {   // 더 받을 상품: 상품 → 컬러·사이즈를 한 번에 고른다
   const box = $('#rsRes');
@@ -604,7 +618,7 @@ $('#rsCard').addEventListener('click', async (e) => {
   if (r === 'no') { const { ids, restockIds } = rf; closeRs(); if (ids.length || restockIds.length) await upload(ids, restockIds); return; }
   if (r === 'minus' || r === 'plus') { rf.items[i].qty = Math.min(99, Math.max(1, rf.items[i].qty + (r === 'plus' ? 1 : -1))); return drawItems(); }
   if (r === 'rm') { rf.items.splice(i, 1); return drawItems(); }
-  if (r === 'old') { addPickups(rf.items, oldPickups()); rf.old = true; return drawItems(); }
+  if (r === 'old') { addPickups(rf.items, oldLeft()); rf.old = true; return drawItems(); }
   if (r === 'prod') { rf.pick = PRODUCTS[i]; return drawPick(); }
   if (r === 'add') {
     const c = rf.pick.c[i], z = c.s[+b.dataset.k], it = { name: rf.pick.n, color: c.c, size: z[0], barcode: z[2], qty: 1, src: [] };
@@ -624,7 +638,7 @@ $('#rsCard').addEventListener('click', async (e) => {
   if (r === 'now' || r === 'later') {
     if (!rf.items.length) { toast('받을 상품을 1개 이상 넣어 주세요'); return; }
     const btns = [...document.querySelectorAll('#rsCard .foot .btn')]; btns.forEach((x) => { x.disabled = true; });
-    try { await api('admin_restock_save', { id: rf.id, customer: rf.c, lines: rf.items }); }
+    try { await api('admin_restock_save', { id: rf.id, customer: rf.c, lines: rf.items.map(trimSrc) }); }
     catch (err) { btns.forEach((x) => { x.disabled = false; }); toast('저장 실패: ' + err.message); return; }
     const { id, ids } = rf, rest = rf.restockIds.filter((x) => x !== id); closeRs();
     if (r === 'now') await upload(ids, [...rest, id]);
@@ -632,7 +646,21 @@ $('#rsCard').addEventListener('click', async (e) => {
     else { toast('매장으로 받기를 저장했습니다'); await load(); }
   }
 });
-$('#rsNew').onclick = () => { if (D) openRestock(); };
+$('#rsNew').onclick = () => { if (D) openRestock({ items: addPickups([], checkedPickups()) }); };
+$('#rsOldShow').onclick = () => { rsShowOld = !rsShowOld; renderRestocks(D.restocks || []); };
+$('#rsBody').addEventListener('change', (e) => { const k = e.target.dataset.k || e.target.dataset.id; if (k) rsChk[k] = e.target.checked; });
+// 체크한 현장 수령은 기본 주소로 한 주문을 만들어, 체크한 저장 건과 함께 바로 올린다. 배송 건은 건드리지 않는다(재윤 12/20)
+$('#rsUp').onclick = async () => {
+  if (!D) return;
+  const items = addPickups([], checkedPickups()), restockIds = selectedRestocks();
+  if (!items.length && !restockIds.length) { toast('올릴 상품을 체크하세요'); return; }
+  const b = $('#rsUp'); b.disabled = true;
+  try {
+    if (items.length) { const id = newRsId(); await api('admin_restock_save', { id, customer: STORE, lines: items }); restockIds.push(id); }
+    await upload([], restockIds);
+  } catch (e) { toast('저장 실패: ' + e.message); await load(); }
+  b.disabled = false;
+};
 const HEAD = ['수취인 이름', '수취인 핸드폰', '수취인 우편번호', '수취인 주소', '쇼핑몰 주문번호', '주문 일시', '주문 상품명', '주문 옵션명', '주문 수량', '주문 판매금액', '주문자 ID'];
 const ymd6 = (d) => d.replace(/-/g, '').slice(2);
 const excelSerial = (ymd) => Math.round((Date.UTC(+ymd.slice(0, 4), +ymd.slice(5, 7) - 1, +ymd.slice(8, 10)) - Date.UTC(1899, 11, 30)) / 86400000); // 엑셀 날짜 일련번호(정수 → 00:00:00)
